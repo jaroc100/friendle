@@ -32,6 +32,8 @@ Open a second browser window (or a private window) to play against yourself.
 
 ## Deploy to a Hetzner server
 
+Security measures: [SECURITY.md](SECURITY.md).
+
 Step-by-step guide (in German), including a free DuckDNS domain: [DEPLOY.md](DEPLOY.md).
 
 Short version, from the project folder on your machine:
@@ -53,7 +55,8 @@ deploy/
 server/
   index.js      production entry: SvelteKit handler + Socket.IO on one port
   socket.js     creates the Socket.IO server (also used by vite dev/preview)
-  rooms.js      rooms, host settings, rounds, scoring
+  rooms.js      rooms, host settings, rounds, scoring, input validation
+  security.js   origin check, rate limits, security logging
   words.js      word lists, random picks, guess scoring
   words/        answer and allowed-guess lists per language
 src/

@@ -35,6 +35,8 @@ export interface OwnGuess {
 
 export interface RoomState {
 	code: string;
+	/** The current player's public id. */
+	you: string;
 	hostId: string;
 	settings: Settings;
 	phase: Phase;

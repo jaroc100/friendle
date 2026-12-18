@@ -1,6 +1,41 @@
-# Caddy gets and renews the HTTPS certificate for $DOMAIN automatically.
-# WebSockets (used by Socket.IO) are proxied without extra config.
+# Caddy gets and renews the HTTPS certificate for $DOMAIN automatically and
+# redirects every http:// request to https://. WebSockets are proxied without extra config.
+{
+	servers {
+		# Close slow or hanging connections.
+		timeouts {
+			read_header 10s
+			idle 2m
+		}
+	}
+}
+
 {$DOMAIN} {
 	encode zstd gzip
-	reverse_proxy app:3000
+
+	request_body {
+		max_size 64KB
+	}
+
+	header {
+		Strict-Transport-Security "max-age=31536000; includeSubDomains"
+		X-Content-Type-Options "nosniff"
+		X-Frame-Options "DENY"
+		Referrer-Policy "strict-origin-when-cross-origin"
+		Permissions-Policy "camera=(), microphone=(), geolocation=(), payment=(), usb=(), interest-cohort=()"
+		Cross-Origin-Opener-Policy "same-origin"
+		Cross-Origin-Resource-Policy "same-origin"
+		-Server
+		-X-Powered-By
+	}
+
+	reverse_proxy app:3000 {
+		# Caddy replaces any X-Forwarded-For a client sends, so the app sees the real IP.
+		header_up X-Forwarded-For {remote_host}
+	}
+
+	log {
+		output stdout
+		format json
+	}
 }

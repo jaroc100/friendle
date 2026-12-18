@@ -27,8 +27,9 @@ Im Projektordner auf dem Mac:
 ssh root@SERVER_IP 'bash -s' < deploy/server-setup.sh
 ```
 
-Das installiert Docker, schaltet die Firewall (ufw) mit SSH, 80 und 443 ein,
-aktiviert automatische Sicherheitsupdates und legt `/opt/friendle` an.
+Das installiert Docker, schaltet die Firewall (ufw) mit SSH, 80 und 443 ein, installiert fail2ban,
+aktiviert automatische Sicherheitsupdates und legt `/opt/friendle` an. Wenn auf dem Server ein SSH-Key
+hinterlegt ist, wird der Passwort-Login abgeschaltet. Ohne Key bleibt er an, damit du dich nicht aussperrst.
 
 ## 4. Friendle deployen
 
@@ -57,6 +58,7 @@ cd /opt/friendle
 docker compose ps            # läuft alles?
 docker compose logs -f app   # Logs der App
 docker compose logs -f caddy # Logs von Caddy (z. B. Zertifikat)
+docker compose logs app | grep '"type":"security"'  # verdächtige Aktivität
 docker compose restart       # neu starten
 docker compose down          # stoppen
 ```

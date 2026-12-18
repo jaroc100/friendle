@@ -19,7 +19,7 @@ cd "$(dirname "$0")/.."
 echo "→ Kopiere Projekt nach $TARGET:$REMOTE_DIR"
 rsync -az --delete \
 	--exclude node_modules --exclude .svelte-kit --exclude build \
-	--exclude .git --exclude .env --exclude .DS_Store \
+	--exclude .git --exclude .env --exclude .idea --exclude .vscode --exclude .DS_Store \
 	./ "$TARGET:$REMOTE_DIR/"
 
 if [ -n "$DOMAIN" ]; then

@@ -21,9 +21,9 @@
 	let shake = $state(false);
 	let copied = $state(false);
 
-	const me = $derived(room?.players.find((p) => p.id === profile.playerId));
-	const isHost = $derived(room?.hostId === profile.playerId);
-	const others = $derived(room?.players.filter((p) => p.id !== profile.playerId) ?? []);
+	const me = $derived(room?.players.find((p) => p.id === room?.you));
+	const isHost = $derived(!!room && room.hostId === room.you);
+	const others = $derived(room?.players.filter((p) => p.id !== room?.you) ?? []);
 	const standings = $derived(
 		[...(room?.players ?? [])].sort((a, b) => b.score - a.score || a.name.localeCompare(b.name))
 	);
@@ -151,7 +151,7 @@
 							<AvatarBadge avatar={p.avatar} />
 							<span class="name">{p.name}</span>
 							{#if p.id === room.hostId}<span class="tag">Host</span>{/if}
-							{#if p.id === profile.playerId}<span class="tag subtle">You</span>{/if}
+							{#if p.id === room.you}<span class="tag subtle">You</span>{/if}
 						</li>
 					{/each}
 				</ul>
