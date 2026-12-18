@@ -1,12 +1,23 @@
 #!/usr/bin/env bash
-# Einmalig auf dem Hetzner-Server ausführen (als root), z. B.:
+# Einmalig für den Server, vom Mac aus im Projektordner:
 #   ssh root@SERVER_IP 'bash -s' < deploy/server-setup.sh
+# oder mit einem normalen Benutzer, der sudo darf:
+#   ssh BENUTZER@SERVER_IP 'sudo bash -s' < deploy/server-setup.sh
 # Installiert Docker, richtet die Firewall ein und legt /opt/friendle an.
 set -euo pipefail
 
 if [ "$(id -u)" -ne 0 ]; then
-	echo "Bitte als root ausführen." >&2
+	echo "Bitte als root ausführen. Vom Mac aus:" >&2
+	echo "  ssh root@SERVER_IP 'bash -s' < deploy/server-setup.sh" >&2
+	echo "  oder: ssh BENUTZER@SERVER_IP 'sudo bash -s' < deploy/server-setup.sh" >&2
 	exit 1
+fi
+
+# Welcher Benutzer sich per SSH anmeldet: bei sudo der aufrufende Benutzer, sonst root.
+if [ -n "${SUDO_USER:-}" ] && [ "$SUDO_USER" != root ]; then
+	KEYS="$(getent passwd "$SUDO_USER" | cut -d: -f6)/.ssh/authorized_keys"
+else
+	KEYS=/root/.ssh/authorized_keys
 fi
 
 export DEBIAN_FRONTEND=noninteractive
@@ -38,7 +49,7 @@ systemctl enable --now fail2ban
 systemctl restart fail2ban
 
 # SSH: Passwort-Login nur abschalten, wenn ein SSH-Key hinterlegt ist (sonst sperrst du dich aus).
-if [ -s /root/.ssh/authorized_keys ]; then
+if [ -s "$KEYS" ]; then
 	cat > /etc/ssh/sshd_config.d/10-friendle-hardening.conf <<'SSHD'
 PasswordAuthentication no
 KbdInteractiveAuthentication no
@@ -49,13 +60,18 @@ SSHD
 	sshd -t && systemctl reload ssh 2>/dev/null || systemctl reload sshd
 	echo "SSH: Passwort-Login deaktiviert, nur noch Login per Key."
 else
-	echo "WARNUNG: Kein SSH-Key in /root/.ssh/authorized_keys. Passwort-Login bleibt an. Lege einen Key an und führe das Skript erneut aus."
+	echo "WARNUNG: Kein SSH-Key in $KEYS. Passwort-Login bleibt an. Lege einen Key an und führe das Skript erneut aus."
 fi
 
 # Automatische Sicherheitsupdates.
 dpkg-reconfigure -f noninteractive unattended-upgrades
 
 mkdir -p /opt/friendle
+# Mit sudo gestartet: dieser Benutzer darf danach ohne root deployen.
+if [ -n "${SUDO_USER:-}" ] && [ "$SUDO_USER" != root ]; then
+	chown "$SUDO_USER": /opt/friendle
+	usermod -aG docker "$SUDO_USER"
+fi
 echo
 echo "Fertig. Docker $(docker --version | cut -d' ' -f3 | tr -d ',') ist installiert, /opt/friendle ist bereit."
-echo "Als Nächstes auf deinem Mac: ./deploy/deploy.sh root@SERVER_IP deine-domain.duckdns.org"
+echo "Als Nächstes auf deinem Mac: ./deploy/deploy.sh ${SUDO_USER:-root}@SERVER_IP deine-domain.duckdns.org"

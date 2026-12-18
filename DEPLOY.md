@@ -14,21 +14,42 @@ Dauer: etwa 15 Minuten. Du brauchst: deinen Hetzner-Server (Ubuntu oder Debian),
 Die Hetzner-IP ändert sich nicht, du musst bei DuckDNS also nichts automatisch aktualisieren.
 HTTPS holt Caddy später selbst bei Let's Encrypt.
 
-## 2. Hetzner Cloud Firewall prüfen
+## 2. Hetzner Cloud Firewall prüfen (nur falls vorhanden)
 
-Falls du in der Hetzner Console eine **Firewall** am Server hast, erlaube dort eingehend:
-TCP 22, TCP 80, TCP 443 und UDP 443. Ohne Port 80 bekommt Caddy kein Zertifikat.
+Hetzner bietet eine eigene Firewall in der Weboberfläche an, die vor dem Server sitzt. Die ist optional.
+
+1. Öffne die [Hetzner Cloud Console](https://console.hetzner.cloud) und klicke auf deinen Server.
+2. Öffne den Tab **Firewalls**.
+   - Steht dort **keine** Firewall: nichts zu tun, weiter mit Schritt 3.
+   - Ist eine Firewall zugewiesen: klicke sie an und prüfe die **eingehenden Regeln (Inbound)**.
+     Dort müssen TCP 22 (SSH), TCP 80, TCP 443 und UDP 443 erlaubt sein. Fehlt etwas, mit **Regel hinzufügen** ergänzen.
+
+Ohne Port 80 bekommt Caddy kein HTTPS-Zertifikat. Die zweite Firewall direkt auf dem Server (ufw) richtet Schritt 3 ein.
 
 ## 3. Server einmalig einrichten
 
-Im Projektordner auf dem Mac:
+Diesen Befehl führst du **auf deinem Mac** im Terminal aus, im Projektordner `friendle`
+(nicht auf dem Server). Er schickt das Skript per SSH an den Server und führt es dort als root aus.
+
+Wenn du dich als `root` einloggst (Standard bei Hetzner Cloud):
 
 ```sh
 ssh root@SERVER_IP 'bash -s' < deploy/server-setup.sh
 ```
 
-Das installiert Docker, schaltet die Firewall (ufw) mit SSH, 80 und 443 ein, installiert fail2ban,
-aktiviert automatische Sicherheitsupdates und legt `/opt/friendle` an. Wenn auf dem Server ein SSH-Key
+Wenn du dich mit einem eigenen Benutzer einloggst, der `sudo` darf:
+
+```sh
+ssh BENUTZER@SERVER_IP 'sudo bash -s' < deploy/server-setup.sh
+```
+
+Kommt die Meldung „Bitte als root ausführen“, lief das Skript ohne root-Rechte, zum Beispiel direkt auf
+dem Mac mit `bash deploy/server-setup.sh` oder mit einem Benutzer ohne `sudo`. Nimm dann einen der beiden
+Befehle oben. Fragt `sudo` nach einem Passwort und bricht ab, logge dich einmal per `ssh` ein, führe
+`sudo true` aus und starte den Befehl danach erneut.
+
+Das Skript installiert Docker, schaltet die Firewall (ufw) mit SSH, 80 und 443 ein, installiert fail2ban,
+aktiviert automatische Sicherheitsupdates und legt `/opt/friendle` an. Wenn für deinen Login ein SSH-Key
 hinterlegt ist, wird der Passwort-Login abgeschaltet. Ohne Key bleibt er an, damit du dich nicht aussperrst.
 
 ## 4. Friendle deployen
@@ -36,6 +57,8 @@ hinterlegt ist, wird der Passwort-Login abgeschaltet. Ohne Key bleibt er an, dam
 ```sh
 ./deploy/deploy.sh root@SERVER_IP friendle.duckdns.org
 ```
+
+Mit eigenem Benutzer statt `root`: `./deploy/deploy.sh BENUTZER@SERVER_IP friendle.duckdns.org`.
 
 Das Skript kopiert das Projekt per rsync auf den Server, speichert die Domain in `/opt/friendle/.env`,
 baut das Docker-Image und startet App und Caddy. Danach läuft das Spiel unter
