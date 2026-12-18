@@ -1,0 +1,6 @@
+# Caddy gets and renews the HTTPS certificate for $DOMAIN automatically.
+# WebSockets (used by Socket.IO) are proxied without extra config.
+{$DOMAIN} {
+	encode zstd gzip
+	reverse_proxy app:3000
+}
