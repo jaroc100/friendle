@@ -6,6 +6,7 @@ can copy answers. No accounts: name and avatar are stored in the browser.
 
 ## Stack
 
+- **Bun** as package manager and runtime.
 - **SvelteKit** (Svelte 5, adapter-node) for the pages in `src/`.
 - **Socket.IO** game server in `server/`. It owns rooms, picks words and checks guesses, so
   the answer never reaches a browser before the round ends.
@@ -15,11 +16,11 @@ can copy answers. No accounts: name and avatar are stored in the browser.
 ## Develop
 
 ```sh
-npm install
-npm run dev
+bun install
+bun run dev
 ```
 
-`npm run dev` starts SvelteKit and the game server together on http://localhost:5173.
+`bun run dev` starts SvelteKit and the game server together on http://localhost:5173.
 Open a second browser window (or a private window) to play against yourself.
 
 ## How a game works
@@ -42,7 +43,7 @@ docker compose up -d --build
 Caddy fetches the HTTPS certificate on first start. To update later:
 `git pull && docker compose up -d --build`.
 
-Without Docker you can also run `npm ci && npm run build && node server/index.js` (port 3000)
+Without Docker you can also run `bun install && bun run build && bun run start` (port 3000)
 behind any reverse proxy that forwards WebSockets.
 
 ## Project layout
