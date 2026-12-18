@@ -32,23 +32,24 @@ Open a second browser window (or a private window) to play against yourself.
 
 ## Deploy to a Hetzner server
 
-Prerequisites: Docker with the Compose plugin on the server, and a domain whose A record points to it.
+Step-by-step guide (in German), including a free DuckDNS domain: [DEPLOY.md](DEPLOY.md).
+
+Short version, from the project folder on your machine:
 
 ```sh
-git clone <your repo> friendle && cd friendle
-cp .env.example .env        # set DOMAIN
-docker compose up -d --build
+ssh root@SERVER_IP 'bash -s' < deploy/server-setup.sh   # once: Docker, firewall
+./deploy/deploy.sh root@SERVER_IP friendle.duckdns.org   # deploy (domain only the first time)
 ```
 
-Caddy fetches the HTTPS certificate on first start. To update later:
-`git pull && docker compose up -d --build`.
-
-Without Docker you can also run `bun install && bun run build && bun run start` (port 3000)
-behind any reverse proxy that forwards WebSockets.
+Caddy gets the HTTPS certificate automatically. Without Docker you can also run
+`bun install && bun run build && bun run start` (port 3000) behind any reverse proxy that forwards WebSockets.
 
 ## Project layout
 
 ```
+deploy/
+  server-setup.sh  one-time server setup (Docker, firewall)
+  deploy.sh        rsync the project to the server and start it
 server/
   index.js      production entry: SvelteKit handler + Socket.IO on one port
   socket.js     creates the Socket.IO server (also used by vite dev/preview)
