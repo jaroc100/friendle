@@ -14,19 +14,26 @@
 		"prepare": "svelte-kit sync || echo ''",
 		"check": "svelte-kit sync && svelte-check --tsconfig ./tsconfig.json",
 		"check:watch": "svelte-kit sync && svelte-check --tsconfig ./tsconfig.json --watch",
-		"lint": "prettier --check .",
+		"lint": "prettier --check . && eslint .",
 		"format": "prettier --write .",
-		"start": "bun server/index.js"
+		"start": "bun server/index.ts",
+		"lint:fix": "prettier --write . && eslint --fix ."
 	},
 	"devDependencies": {
+		"@eslint/js": "^10.0.1",
 		"@sveltejs/adapter-node": "^6.0.7",
 		"@sveltejs/kit": "^3.2.0",
 		"@sveltejs/vite-plugin-svelte": "^7.3.1",
+		"eslint": "^10.17.0",
+		"eslint-config-prettier": "^10.2.0",
+		"eslint-plugin-svelte": "^3.24.1",
+		"globals": "^17.15.0",
 		"prettier": "^3.10.1",
 		"prettier-plugin-svelte": "^4.1.1",
 		"svelte": "^5.57.3",
 		"svelte-check": "^4.7.8",
 		"typescript": "^6.0.3",
+		"typescript-eslint": "^8.76.0",
 		"vite": "^8.3.8"
 	},
 	"dependencies": {

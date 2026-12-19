@@ -1,32 +1,45 @@
 <script lang="ts">
 	import { goto } from '$app/navigation';
+	import { resolve } from '$app/paths';
 	import AvatarPicker from '#lib/components/AvatarPicker.svelte';
-	import { profile, saveProfile } from '#lib/profile.svelte';
-	import { request } from '#lib/socket';
+	import { profile, saveProfile } from '#lib/profile.svelte.ts';
+	import { request } from '#lib/socket.ts';
+	import type { Ack } from '#lib/types.ts';
 
-	let code = $state('');
-	let error = $state('');
-	let busy = $state(false);
+	let code: string = $state('');
+	let error: string = $state('');
+	let busy: boolean = $state(false);
 
-	const nameOk = $derived(profile.name.trim().length > 0);
+	const nameOk: boolean = $derived(profile.name.trim().length > 0);
 
-	async function create() {
-		if (!nameOk) return (error = 'Pick a name first.');
+	async function create(): Promise<void> {
+		if (!nameOk) {
+			error = 'Pick a name first.';
+			return;
+		}
 		busy = true;
 		saveProfile();
-		const res = await request<{ code: string }>('room:create', { ...profile });
+		const res: Ack<{ code: string }> = await request<{ code: string }>('room:create', {
+			...profile
+		});
 		busy = false;
-		if (res.ok) goto(`/room/${res.code}`);
+		if (res.ok) goto(resolve('/room/[code]', { code: res.code }));
 		else error = res.error;
 	}
 
-	function join(e: SubmitEvent) {
+	function join(e: SubmitEvent): void {
 		e.preventDefault();
-		if (!nameOk) return (error = 'Pick a name first.');
-		const c = code.trim().toUpperCase();
-		if (c.length !== 4) return (error = 'Room codes have 4 letters.');
+		if (!nameOk) {
+			error = 'Pick a name first.';
+			return;
+		}
+		const c: string = code.trim().toUpperCase();
+		if (c.length !== 4) {
+			error = 'Room codes have 4 letters.';
+			return;
+		}
 		saveProfile();
-		goto(`/room/${c}`);
+		goto(resolve('/room/[code]', { code: c }));
 	}
 </script>
 
@@ -104,7 +117,7 @@
 	.code {
 		text-transform: uppercase;
 		letter-spacing: 0.2em;
-		font-family: var(--font-display);
+		font-family: var(--font-display), sans-serif;
 		font-weight: 700;
 		min-width: 0;
 		border-radius: 999px;

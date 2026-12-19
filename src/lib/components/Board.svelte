@@ -1,5 +1,12 @@
 <script lang="ts">
-	import type { OwnGuess } from '#lib/types';
+	import type { Mark, OwnGuess } from '#lib/types.ts';
+
+	interface Row {
+		letters: string[];
+		marks: Mark[];
+		done: boolean;
+		active?: boolean;
+	}
 
 	let {
 		guesses,
@@ -8,8 +15,8 @@
 		shake = false
 	}: { guesses: OwnGuess[]; current: string; maxGuesses: number; shake?: boolean } = $props();
 
-	const rows = $derived(
-		Array.from({ length: maxGuesses }, (_, i) => {
+	const rows: Row[] = $derived(
+		Array.from({ length: maxGuesses }, (_: unknown, i: number): Row => {
 			if (i < guesses.length)
 				return { letters: [...guesses[i].word], marks: guesses[i].marks, done: true };
 			if (i === guesses.length)
@@ -22,7 +29,7 @@
 <div class="board" role="grid" aria-label="Your guesses">
 	{#each rows as row, r (r)}
 		<div class="row" class:shake={shake && row.active} role="row">
-			{#each { length: 5 } as _, c (c)}
+			{#each { length: 5 }, c (c)}
 				{@const letter = row.letters[c] ?? ''}
 				{@const mark = row.marks[c]}
 				<div
@@ -59,7 +66,7 @@
 		border-radius: 12px;
 		border: 2px solid var(--line);
 		background: var(--surface);
-		font-family: var(--font-display);
+		font-family: var(--font-display), sans-serif;
 		font-weight: 800;
 		font-size: clamp(1.5rem, 7vw, 2rem);
 	}

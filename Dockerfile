@@ -12,6 +12,8 @@ COPY --from=build /app/package.json ./
 COPY --from=build /app/node_modules ./node_modules
 COPY --from=build /app/build ./build
 COPY --from=build /app/server ./server
+# The game server imports shared code (avatars, types) from src/lib.
+COPY --from=build /app/src/lib ./src/lib
 EXPOSE 3000
 USER bun
-CMD ["bun", "server/index.js"]
+CMD ["bun", "server/index.ts"]

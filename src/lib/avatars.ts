@@ -1,7 +1,6 @@
 // Shared by the client (avatar picker) and the server (input validation).
-// Plain JS so the Socket.IO server can import it without a build step.
 
-export const EMOJIS = [
+export const EMOJIS: readonly string[] = [
 	'🦊',
 	'🐸',
 	'🐙',
@@ -19,7 +18,8 @@ export const EMOJIS = [
 	'🎃',
 	'🌈'
 ];
-export const COLORS = [
+
+export const COLORS: readonly string[] = [
 	'#7c5cff',
 	'#ff5c8a',
 	'#ff8a3d',

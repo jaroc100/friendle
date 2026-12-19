@@ -3,6 +3,8 @@
 #   ssh root@SERVER_IP 'bash -s' < deploy/server-setup.sh
 # oder mit einem normalen Benutzer, der sudo darf:
 #   ssh BENUTZER@SERVER_IP 'sudo bash -s' < deploy/server-setup.sh
+# Fragt sudo nach einem Passwort, stattdessen:
+#   scp deploy/server-setup.sh BENUTZER@SERVER_IP:~ && ssh -t BENUTZER@SERVER_IP 'sudo bash ~/server-setup.sh'
 # Installiert Docker, richtet die Firewall ein und legt /opt/friendle an.
 set -euo pipefail
 
@@ -50,10 +52,16 @@ systemctl restart fail2ban
 
 # SSH: Passwort-Login nur abschalten, wenn ein SSH-Key hinterlegt ist (sonst sperrst du dich aus).
 if [ -s "$KEYS" ]; then
-	cat > /etc/ssh/sshd_config.d/10-friendle-hardening.conf <<'SSHD'
+	# Mit eigenem sudo-Benutzer wird root-Login ganz verboten, sonst nur per Key erlaubt.
+	if [ -n "${SUDO_USER:-}" ] && [ "$SUDO_USER" != root ]; then
+		ROOT_LOGIN=no
+	else
+		ROOT_LOGIN=prohibit-password
+	fi
+	cat > /etc/ssh/sshd_config.d/10-friendle-hardening.conf <<SSHD
 PasswordAuthentication no
 KbdInteractiveAuthentication no
-PermitRootLogin prohibit-password
+PermitRootLogin $ROOT_LOGIN
 MaxAuthTries 3
 X11Forwarding no
 SSHD

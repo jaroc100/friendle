@@ -1,11 +1,11 @@
 <script lang="ts">
-	import type { Mark } from '#lib/types';
+	import type { Mark } from '#lib/types.ts';
 	let { rows, maxGuesses }: { rows: Mark[][]; maxGuesses: number } = $props();
 </script>
 
 <div class="mini" aria-hidden="true">
-	{#each { length: maxGuesses } as _, r (r)}
-		{#each { length: 5 } as _, c (c)}
+	{#each { length: maxGuesses }, r (r)}
+		{#each { length: 5 }, c (c)}
 			<span class={rows[r]?.[c] ?? ''}></span>
 		{/each}
 	{/each}

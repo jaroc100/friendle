@@ -3,6 +3,7 @@
 #   ./deploy/deploy.sh root@SERVER_IP [DOMAIN]
 # Kopiert das Projekt nach /opt/friendle, baut das Docker-Image und startet App + Caddy.
 # DOMAIN nur beim ersten Mal (oder zum Ändern) angeben, sie wird in /opt/friendle/.env gespeichert.
+# Die GitHub-Action (.github/workflows/deploy.yml) ruft dieses Skript bei jedem Push auf main auf.
 set -euo pipefail
 
 TARGET="${1:-}"
@@ -14,12 +15,17 @@ if [ -z "$TARGET" ]; then
 	exit 1
 fi
 
+if [ -n "$DOMAIN" ] && ! printf '%s' "$DOMAIN" | grep -Eq '^[a-z0-9]([a-z0-9-]*[a-z0-9])?(\.[a-z0-9]([a-z0-9-]*[a-z0-9])?)+$'; then
+	echo "Ungültige Domain: $DOMAIN" >&2
+	exit 1
+fi
+
 cd "$(dirname "$0")/.."
 
 echo "→ Kopiere Projekt nach $TARGET:$REMOTE_DIR"
 rsync -az --delete \
 	--exclude node_modules --exclude .svelte-kit --exclude build \
-	--exclude .git --exclude .env --exclude .idea --exclude .vscode --exclude .DS_Store \
+	--exclude .git --exclude .github --exclude .env --exclude .idea --exclude .vscode --exclude .DS_Store \
 	./ "$TARGET:$REMOTE_DIR/"
 
 if [ -n "$DOMAIN" ]; then

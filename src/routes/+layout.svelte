@@ -1,6 +1,6 @@
 <script lang="ts">
 	import '@fontsource-variable/bricolage-grotesque';
-	import '../app.css';
+	import '#lib/styles/app.css';
 	import type { LayoutProps } from './$types';
 
 	let { children }: LayoutProps = $props();

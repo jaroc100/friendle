@@ -37,11 +37,14 @@ Wenn du dich als `root` einloggst (Standard bei Hetzner Cloud):
 ssh root@SERVER_IP 'bash -s' < deploy/server-setup.sh
 ```
 
-Wenn du dich mit einem eigenen Benutzer einloggst, der `sudo` darf:
+Wenn du dich mit einem eigenen Benutzer einloggst, der `sudo` darf (empfohlen, root-Login bleibt dann aus):
 
 ```sh
-ssh BENUTZER@SERVER_IP 'sudo bash -s' < deploy/server-setup.sh
+scp deploy/server-setup.sh BENUTZER@SERVER_IP:~
+ssh -t BENUTZER@SERVER_IP 'sudo bash ~/server-setup.sh'
 ```
+
+So kann `sudo` nach deinem Passwort fragen. Das Skript lässt den root-Login in diesem Fall ganz abgeschaltet.
 
 Kommt die Meldung „Bitte als root ausführen“, lief das Skript ohne root-Rechte, zum Beispiel direkt auf
 dem Mac mit `bash deploy/server-setup.sh` oder mit einem Benutzer ohne `sudo`. Nimm dann einen der beiden
@@ -73,6 +76,69 @@ Nach Änderungen im Code einfach (ohne Domain):
 ```
 
 Laufende Spiele enden dabei, weil Räume nur im Speicher liegen.
+
+## Automatisch deployen bei jedem Push auf `main`
+
+Der Workflow `.github/workflows/deploy.yml` prüft jeden Push auf `main` (Abhängigkeiten, Typen, Build)
+und deployt danach automatisch auf den Server. Schlägt eine Prüfung fehl, wird nichts deployt.
+Alle Server-Daten liegen als Secrets in GitHub, nicht im Repo. Einmalig einrichten:
+
+### 1. Eigenen SSH-Key nur für GitHub anlegen (auf dem Mac)
+
+```sh
+ssh-keygen -t ed25519 -f ~/.ssh/friendle_deploy -N "" -C "github-actions-friendle"
+ssh-copy-id -i ~/.ssh/friendle_deploy.pub BENUTZER@SERVER_IP
+```
+
+Nimm nicht deinen persönlichen Key: Diesen hier kannst du jederzeit auf dem Server wieder entfernen
+(Zeile mit `github-actions-friendle` in `~/.ssh/authorized_keys` löschen), ohne dich selbst auszusperren.
+
+Den Fingerabdruck des Servers für GitHub holen. Prüfe, dass `ssh BENUTZER@SERVER_IP` ohne Warnung
+funktioniert, dann:
+
+```sh
+ssh-keyscan -p 22 SERVER_IP 2>/dev/null
+```
+
+### 2. Environment `production` in GitHub anlegen
+
+Im Repo auf GitHub: **Settings → Environments → New environment**, Name `production`.
+Unter **Deployment branches and tags** am besten **Selected branches** wählen und `main` eintragen,
+damit nur `main` an die Secrets kommt.
+
+**Environment secrets** (Add environment secret):
+
+| Name              | Inhalt                                                        |
+| ----------------- | ------------------------------------------------------------- |
+| `SSH_HOST`        | IP-Adresse des Servers                                        |
+| `SSH_USER`        | dein Benutzer auf dem Server                                  |
+| `SSH_PRIVATE_KEY` | kompletter Inhalt von `~/.ssh/friendle_deploy` (privater Key) |
+| `SSH_KNOWN_HOSTS` | Ausgabe von `ssh-keyscan` aus Schritt 1                       |
+
+**Environment variables** (Add environment variable):
+
+| Name       | Inhalt                                      |
+| ---------- | ------------------------------------------- |
+| `DOMAIN`   | `friendle.duckdns.org`                      |
+| `SSH_PORT` | nur nötig, wenn SSH nicht auf Port 22 läuft |
+
+Den privaten Key kopierst du auf dem Mac mit `pbcopy < ~/.ssh/friendle_deploy` in die Zwischenablage.
+
+Alternativ mit der GitHub CLI (`gh`), im Projektordner:
+
+```sh
+gh api -X PUT repos/jaroc100/friendle/environments/production
+gh secret set SSH_HOST --env production --body "SERVER_IP"
+gh secret set SSH_USER --env production --body "BENUTZER"
+gh secret set SSH_PRIVATE_KEY --env production < ~/.ssh/friendle_deploy
+ssh-keyscan -p 22 SERVER_IP 2>/dev/null | gh secret set SSH_KNOWN_HOSTS --env production
+gh variable set DOMAIN --env production --body "friendle.duckdns.org"
+```
+
+### 3. Pushen
+
+Ab jetzt startet jeder Push auf `main` den Workflow. Du siehst ihn im Repo unter **Actions**.
+Über **Run workflow** kannst du ein Deployment auch von Hand starten.
 
 ## Nützliche Befehle auf dem Server
 

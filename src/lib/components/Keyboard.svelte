@@ -1,5 +1,5 @@
 <script lang="ts">
-	import type { Language, Mark, OwnGuess } from '#lib/types';
+	import type { Language, Mark, OwnGuess } from '#lib/types.ts';
 
 	let {
 		language,
@@ -13,11 +13,11 @@
 	};
 	const rank: Record<Mark, number> = { absent: 1, present: 2, correct: 3 };
 
-	const marks = $derived.by(() => {
+	const marks: Record<string, Mark> = $derived.by((): Record<string, Mark> => {
 		const best: Record<string, Mark> = {};
 		for (const g of guesses)
-			[...g.word].forEach((ch, i) => {
-				const m = g.marks[i];
+			[...g.word].forEach((ch: string, i: number): void => {
+				const m: Mark = g.marks[i];
 				if (!best[ch] || rank[m] > rank[best[ch]]) best[ch] = m;
 			});
 		return best;
@@ -29,11 +29,15 @@
 		<div class="row">
 			{#each [...row] as k (k)}
 				{#if k === '+'}
-					<button class="key wide" onclick={() => onkey('Enter')}>Enter</button>
+					<button class="key wide" onclick={(): void => onkey('Enter')}>Enter</button>
 				{:else if k === '-'}
-					<button class="key wide" aria-label="Delete" onclick={() => onkey('Backspace')}>⌫</button>
+					<button class="key wide" aria-label="Delete" onclick={(): void => onkey('Backspace')}>
+						⌫
+					</button>
 				{:else}
-					<button class="key {marks[k] ?? ''}" onclick={() => onkey(k)}>{k.toUpperCase()}</button>
+					<button class="key {marks[k] ?? ''}" onclick={(): void => onkey(k)}>
+						{k.toUpperCase()}
+					</button>
 				{/if}
 			{/each}
 		</div>

@@ -49,7 +49,7 @@ body {
 	margin: 0;
 	background: var(--bg);
 	color: var(--ink);
-	font-family: var(--font-body);
+	font-family: var(--font-body), sans-serif;
 	font-size: 17px;
 	line-height: 1.45;
 	-webkit-font-smoothing: antialiased;
@@ -59,7 +59,7 @@ h1,
 h2,
 h3,
 .display {
-	font-family: var(--font-display);
+	font-family: var(--font-display), sans-serif;
 	letter-spacing: -0.02em;
 	margin: 0;
 }

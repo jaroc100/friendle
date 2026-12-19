@@ -1,4 +1,4 @@
-// Shapes shared by the Socket.IO server (server/rooms.js) and the client.
+// Shapes shared by the Socket.IO server (server/rooms.ts) and the client.
 
 export type Language = 'en' | 'de';
 export type Mark = 'correct' | 'present' | 'absent';
@@ -50,3 +50,26 @@ export interface RoomState {
 }
 
 export type Ack<T = object> = ({ ok: true } & T) | { ok: false; error: string };
+
+/** Acknowledgement callback the client passes with each request. */
+export type AckFn<T = object> = (res: Ack<T>) => void;
+
+/**
+ * Events the browser sends. Payloads are typed `unknown` on purpose: they come from the
+ * network and the server validates every field before using it.
+ */
+export interface ClientToServerEvents {
+	'room:create': (data: unknown, ack?: AckFn<{ code: string }>) => void;
+	'room:join': (data: unknown, ack?: AckFn<{ code: string }>) => void;
+	'room:leave': () => void;
+	'room:settings': (data: unknown, ack?: AckFn) => void;
+	'game:start': (data: unknown, ack?: AckFn) => void;
+	'game:next': (data: unknown, ack?: AckFn) => void;
+	'game:lobby': (data: unknown, ack?: AckFn) => void;
+	'game:guess': (data: unknown, ack?: AckFn) => void;
+}
+
+/** Events the server sends. */
+export interface ServerToClientEvents {
+	'room:state': (state: RoomState) => void;
+}

@@ -43,6 +43,7 @@ ssh root@SERVER_IP 'bash -s' < deploy/server-setup.sh   # once: Docker, firewall
 ./deploy/deploy.sh root@SERVER_IP friendle.duckdns.org   # deploy (domain only the first time)
 ```
 
+Every push to `main` is checked and deployed by GitHub Actions (`.github/workflows/deploy.yml`); setup in DEPLOY.md.
 Caddy gets the HTTPS certificate automatically. Without Docker you can also run
 `bun install && bun run build && bun run start` (port 3000) behind any reverse proxy that forwards WebSockets.
 
@@ -53,11 +54,11 @@ deploy/
   server-setup.sh  one-time server setup (Docker, firewall)
   deploy.sh        rsync the project to the server and start it
 server/
-  index.js      production entry: SvelteKit handler + Socket.IO on one port
-  socket.js     creates the Socket.IO server (also used by vite dev/preview)
-  rooms.js      rooms, host settings, rounds, scoring, input validation
-  security.js   origin check, rate limits, security logging
-  words.js      word lists, random picks, guess scoring
+  index.ts      production entry: SvelteKit handler + Socket.IO on one port
+  socket.ts     creates the Socket.IO server (also used by vite dev/preview)
+  rooms.ts      rooms, host settings, rounds, scoring, input validation
+  security.ts   origin check, rate limits, security logging
+  words.ts      word lists, random picks, guess scoring
   words/        answer and allowed-guess lists per language
 src/
   lib/types.ts  shapes shared by server and client

@@ -1,6 +1,6 @@
 <script lang="ts">
-	import { COLORS, EMOJIS } from '#lib/profile.svelte';
-	import type { Avatar } from '#lib/types';
+	import { COLORS, EMOJIS } from '#lib/profile.svelte.ts';
+	import type { Avatar } from '#lib/types.ts';
 	import AvatarBadge from './AvatarBadge.svelte';
 
 	let { avatar = $bindable() }: { avatar: Avatar } = $props();
@@ -18,7 +18,9 @@
 						class="choice"
 						aria-pressed={avatar.emoji === emoji}
 						aria-label={emoji}
-						onclick={() => (avatar = { ...avatar, emoji })}
+						onclick={(): void => {
+							avatar = { ...avatar, emoji };
+						}}
 					>
 						{emoji}
 					</button>
@@ -35,7 +37,9 @@
 						style="--c: {color}"
 						aria-pressed={avatar.color === color}
 						aria-label="Color {color}"
-						onclick={() => (avatar = { ...avatar, color })}
+						onclick={(): void => {
+							avatar = { ...avatar, color };
+						}}
 					></button>
 				{/each}
 			</div>

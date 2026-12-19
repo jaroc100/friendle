@@ -1,5 +1,5 @@
 <script lang="ts">
-	import type { Avatar } from '#lib/types';
+	import type { Avatar } from '#lib/types.ts';
 	let {
 		avatar,
 		size = 40,

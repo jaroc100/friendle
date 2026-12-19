@@ -1,16 +1,17 @@
 import adapter from '@sveltejs/adapter-node';
 import { sveltekit } from '@sveltejs/kit/vite';
-import { defineConfig, type Plugin } from 'vite';
-import { createSocketServer } from './server/socket.js';
+import type { Server as HttpServer } from 'node:http';
+import { defineConfig, type Plugin, type PreviewServer, type ViteDevServer } from 'vite';
+import { createSocketServer } from './server/socket.ts';
 
 // Runs the game server inside `vite dev` and `vite preview`, so one command starts everything.
 const gameServer: Plugin = {
 	name: 'friendle-game-server',
-	configureServer(server) {
-		if (server.httpServer) createSocketServer(server.httpServer as import('node:http').Server);
+	configureServer(server: ViteDevServer): void {
+		if (server.httpServer) createSocketServer(server.httpServer as HttpServer);
 	},
-	configurePreviewServer(server) {
-		if (server.httpServer) createSocketServer(server.httpServer as import('node:http').Server);
+	configurePreviewServer(server: PreviewServer): void {
+		if (server.httpServer) createSocketServer(server.httpServer as HttpServer);
 	}
 };
 
@@ -19,7 +20,7 @@ export default defineConfig({
 		sveltekit({
 			compilerOptions: {
 				// Force runes mode for the project, except for libraries. Can be removed in svelte 6.
-				runes: ({ filename }) =>
+				runes: ({ filename }: { filename: string }): true | undefined =>
 					filename.split(/[/\\]/).includes('node_modules') ? undefined : true
 			},
 			adapter: adapter(),

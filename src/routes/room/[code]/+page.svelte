@@ -1,5 +1,6 @@
 <script lang="ts">
 	import { goto } from '$app/navigation';
+	import { resolve } from '$app/paths';
 	import { page } from '$app/state';
 	import { onMount } from 'svelte';
 	import AvatarBadge from '#lib/components/AvatarBadge.svelte';
@@ -7,54 +8,66 @@
 	import Board from '#lib/components/Board.svelte';
 	import Keyboard from '#lib/components/Keyboard.svelte';
 	import MiniBoard from '#lib/components/MiniBoard.svelte';
-	import { profile, saveProfile } from '#lib/profile.svelte';
-	import { getSocket, request } from '#lib/socket';
-	import type { RoomState } from '#lib/types';
+	import { profile, saveProfile } from '#lib/profile.svelte.ts';
+	import { getSocket, request } from '#lib/socket.ts';
+	import type { Ack, PlayerStatus, PublicPlayer, RoomState } from '#lib/types.ts';
+	import type { Socket } from 'socket.io-client';
 
-	const code = $derived(page.params.code!.toUpperCase());
+	const code: string = $derived((page.params.code ?? '').toUpperCase());
 
-	let room = $state<RoomState | null>(null);
-	let joinError = $state('');
-	let needsProfile = $state(!profile.name.trim());
-	let current = $state('');
-	let toast = $state('');
-	let shake = $state(false);
-	let copied = $state(false);
+	let room: RoomState | null = $state<RoomState | null>(null);
+	let joinError: string = $state('');
+	let needsProfile: boolean = $state(!profile.name.trim());
+	let current: string = $state('');
+	let toast: string = $state('');
+	let shake: boolean = $state(false);
+	let copied: boolean = $state(false);
 
-	const me = $derived(room?.players.find((p) => p.id === room?.you));
-	const isHost = $derived(!!room && room.hostId === room.you);
-	const others = $derived(room?.players.filter((p) => p.id !== room?.you) ?? []);
-	const standings = $derived(
-		[...(room?.players ?? [])].sort((a, b) => b.score - a.score || a.name.localeCompare(b.name))
+	const me: PublicPlayer | undefined = $derived(
+		room?.players.find((p: PublicPlayer): boolean => p.id === room?.you)
 	);
-	const canType = $derived(room?.phase === 'playing' && me?.status === 'playing');
-	const letterPattern = $derived(room?.settings.language === 'de' ? /^[a-zäöü]$/ : /^[a-z]$/);
+	const isHost: boolean = $derived(!!room && room.hostId === room.you);
+	const others: PublicPlayer[] = $derived(
+		room?.players.filter((p: PublicPlayer): boolean => p.id !== room?.you) ?? []
+	);
+	const standings: PublicPlayer[] = $derived(
+		[...(room?.players ?? [])].sort(
+			(a: PublicPlayer, b: PublicPlayer): number =>
+				b.score - a.score || a.name.localeCompare(b.name)
+		)
+	);
+	const canType: boolean = $derived(room?.phase === 'playing' && me?.status === 'playing');
+	const letterPattern: RegExp = $derived(
+		room?.settings.language === 'de' ? /^[a-zäöü]$/ : /^[a-z]$/
+	);
 
-	async function join() {
+	async function join(): Promise<void> {
 		joinError = '';
-		const res = await request('room:join', { code, ...profile });
+		const res: Ack = await request('room:join', { code, ...profile });
 		if (!res.ok) joinError = res.error;
 	}
 
-	onMount(() => {
-		const socket = getSocket();
-		const onState = (s: RoomState) => {
+	onMount((): (() => void) => {
+		const socket: Socket = getSocket();
+		const onState = (s: RoomState): void => {
 			if (s.round !== room?.round || s.phase !== room?.phase) current = '';
 			room = s;
 		};
 		// Re-joins automatically after a dropped connection, e.g. a phone going to sleep.
-		const onConnect = () => !needsProfile && join();
+		const onConnect = (): void => {
+			if (!needsProfile) join();
+		};
 		socket.on('room:state', onState);
 		socket.on('connect', onConnect);
 		if (!needsProfile && socket.connected) join();
-		return () => {
+		return (): void => {
 			socket.off('room:state', onState);
 			socket.off('connect', onConnect);
 			socket.emit('room:leave');
 		};
 	});
 
-	function saveAndJoin(e: SubmitEvent) {
+	function saveAndJoin(e: SubmitEvent): void {
 		e.preventDefault();
 		if (!profile.name.trim()) return;
 		saveProfile();
@@ -62,40 +75,61 @@
 		join();
 	}
 
-	function flash(message: string) {
+	function flash(message: string): void {
 		toast = message;
 		shake = true;
-		setTimeout(() => (shake = false), 400);
-		setTimeout(() => toast === message && (toast = ''), 1800);
+		setTimeout((): void => {
+			shake = false;
+		}, 400);
+		setTimeout((): void => {
+			if (toast === message) toast = '';
+		}, 1800);
 	}
 
-	async function submit() {
-		if ([...current].length !== 5) return flash('Not enough letters');
-		const res = await request('game:guess', { word: current });
+	async function submit(): Promise<void> {
+		if ([...current].length !== 5) {
+			flash('Not enough letters');
+			return;
+		}
+		const res: Ack = await request('game:guess', { word: current });
 		if (res.ok) current = '';
 		else flash(res.error);
 	}
 
-	function onkey(key: string) {
+	function onkey(key: string): void {
 		if (!canType) return;
 		if (key === 'Enter') submit();
 		else if (key === 'Backspace') current = [...current].slice(0, -1).join('');
 		else if (letterPattern.test(key) && [...current].length < 5) current += key;
 	}
 
-	function onkeydown(e: KeyboardEvent) {
+	function onkeydown(e: KeyboardEvent): void {
 		if (e.metaKey || e.ctrlKey || e.altKey) return;
-		if ((e.target as HTMLElement)?.closest('input, select, textarea')) return;
+		if (e.target instanceof Element && e.target.closest('input, select, textarea')) return;
 		onkey(e.key.length === 1 ? e.key.toLowerCase() : e.key);
 	}
 
-	async function copyLink() {
-		await navigator.clipboard.writeText(location.href);
-		copied = true;
-		setTimeout(() => (copied = false), 1500);
+	/** Fires a host action; the new room state arrives through the socket. */
+	function send(
+		event: 'room:settings' | 'game:start' | 'game:next' | 'game:lobby',
+		data?: unknown
+	): void {
+		void request(event, data);
 	}
 
-	const statusText = (s: string, n: number) =>
+	function changeRounds(delta: number): void {
+		if (room) send('room:settings', { rounds: room.settings.rounds + delta });
+	}
+
+	async function copyLink(): Promise<void> {
+		await navigator.clipboard.writeText(location.href);
+		copied = true;
+		setTimeout((): void => {
+			copied = false;
+		}, 1500);
+	}
+
+	const statusText = (s: PlayerStatus, n: number): string =>
 		s === 'solved'
 			? `Solved in ${n}`
 			: s === 'failed'
@@ -109,7 +143,7 @@
 
 <main>
 	<header class="top">
-		<a href="/" class="logo display">Friend<span>le</span></a>
+		<a href={resolve('/')} class="logo display">Friend<span>le</span></a>
 		<button class="room-code" onclick={copyLink} title="Copy invite link">
 			<span class="label">Room</span>
 			<span class="display">{code}</span>
@@ -137,7 +171,14 @@
 		<div class="card narrow">
 			<h2>Can't join {code}</h2>
 			<p class="error">{joinError}</p>
-			<button class="btn" onclick={() => goto('/')}>Back to Start</button>
+			<button
+				class="btn"
+				onclick={(): void => {
+					goto(resolve('/'));
+				}}
+			>
+				Back to Start
+			</button>
 		</div>
 	{:else if !room}
 		<p class="muted center">Connecting…</p>
@@ -168,7 +209,7 @@
 						class="btn"
 						aria-label="Fewer rounds"
 						disabled={!isHost || room.settings.rounds <= 1}
-						onclick={() => request('room:settings', { rounds: room!.settings.rounds - 1 })}
+						onclick={(): void => changeRounds(-1)}
 					>
 						−
 					</button>
@@ -177,7 +218,7 @@
 						class="btn"
 						aria-label="More rounds"
 						disabled={!isHost || room.settings.rounds >= 10}
-						onclick={() => request('room:settings', { rounds: room!.settings.rounds + 1 })}
+						onclick={(): void => changeRounds(1)}
 					>
 						+
 					</button>
@@ -189,14 +230,16 @@
 							role="radio"
 							aria-checked={room.settings.language === value}
 							disabled={!isHost}
-							onclick={() => request('room:settings', { language: value })}
+							onclick={(): void => send('room:settings', { language: value })}
 						>
 							{text}
 						</button>
 					{/each}
 				</div>
 				{#if isHost}
-					<button class="btn primary full" onclick={() => request('game:start')}>Start Game</button>
+					<button class="btn primary full" onclick={(): void => send('game:start')}>
+						Start Game
+					</button>
 				{:else}
 					<p class="muted">Waiting for the host to start.</p>
 				{/if}
@@ -245,8 +288,10 @@
 							</ol>
 							{#if isHost}
 								<div class="row-btns">
-									<button class="btn" onclick={() => request('game:lobby')}>Back to Lobby</button>
-									<button class="btn primary" onclick={() => request('game:start')}>
+									<button class="btn" onclick={(): void => send('game:lobby')}>
+										Back to Lobby
+									</button>
+									<button class="btn primary" onclick={(): void => send('game:start')}>
 										Play Again
 									</button>
 								</div>
@@ -254,7 +299,7 @@
 								<p class="muted">Waiting for the host.</p>
 							{/if}
 						{:else if isHost}
-							<button class="btn primary full" onclick={() => request('game:next')}>
+							<button class="btn primary full" onclick={(): void => send('game:next')}>
 								Next Round
 							</button>
 						{:else}
