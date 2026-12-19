@@ -42,8 +42,6 @@
 	});
 </script>
 
-<svelte:head><title>{t('gameOver')} · Friendle</title></svelte:head>
-
 <section class="final" aria-labelledby="final-title">
 	<h1 id="final-title" class="display" tabindex="-1" bind:this={heading}>{headline}</h1>
 
