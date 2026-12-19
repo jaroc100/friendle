@@ -5,6 +5,7 @@
 	import { onMount } from 'svelte';
 	import AvatarBadge from '#lib/components/AvatarBadge.svelte';
 	import AvatarPicker from '#lib/components/AvatarPicker.svelte';
+	import Backdrop from '#lib/components/Backdrop.svelte';
 	import Board from '#lib/components/Board.svelte';
 	import Keyboard from '#lib/components/Keyboard.svelte';
 	import FinalLeaderboard from '#lib/components/FinalLeaderboard.svelte';
@@ -206,21 +207,34 @@
 
 <svelte:window {onkeydown} />
 
+<Backdrop quiet={!!room && room.phase !== 'lobby' && !showFinal} />
+
 <main>
 	<header class="top">
 		<a href={resolve('/')} class="logo display">Friend<span>le</span></a>
 		<div class="top-actions">
 			<button class="btn leave" onclick={leaveRoom} aria-label={t('leaveRoom')}>
 				<span aria-hidden="true">←</span>
-				{t('leave')}
+				<span class="leave-text">{t('leave')}</span>
 			</button>
-			<button class="room-code" onclick={copyLink} title={t('copyInvite')}>
-				<span class="label">{t('room')}</span>
-				<span class="display">{code}</span>
-				<span class="hint" aria-live="polite">
-					{copied ? t('linkCopied') : copyFailed ? t('copyFailed') : t('copyLink')}
-				</span>
+			<button class="btn room-code" onclick={copyLink} title={t('copyInvite')}>
+				<span class="room-label">{t('room')}</span>
+				<span class="room-id display">{code}</span>
+				<span class="sr-only">{t('copyLink')}</span>
+				<svg class="copy-icon" class:done={copied} viewBox="0 0 20 20" aria-hidden="true">
+					{#if copied}
+						<path d="M4.5 10.5l3.5 3.5 7.5-8" />
+					{:else}
+						<rect x="7" y="7" width="9" height="9" rx="2" />
+						<path
+							d="M13 4.5V4a1.5 1.5 0 0 0-1.5-1.5h-7A1.5 1.5 0 0 0 3 4v7a1.5 1.5 0 0 0 1.5 1.5H5"
+						/>
+					{/if}
+				</svg>
 			</button>
+			<span class="sr-only" aria-live="polite">
+				{copied ? t('linkCopied') : copyFailed ? t('copyFailed') : ''}
+			</span>
 		</div>
 	</header>
 
@@ -271,8 +285,11 @@
 						<li>
 							<AvatarBadge avatar={p.avatar} />
 							<span class="name">{p.name}</span>
-							{#if p.id === room.hostId}<span class="tag">{t('host')}</span>{/if}
-							{#if p.id === room.you}<span class="tag subtle">{t('you')}</span>{/if}
+							<span class="role">
+								{[p.id === room.hostId ? t('host') : '', p.id === room.you ? t('you') : '']
+									.filter(Boolean)
+									.join(' · ')}
+							</span>
 						</li>
 					{/each}
 				</ul>
@@ -463,34 +480,34 @@
 		padding: 0 1.53rem;
 		font-size: 1.53rem;
 	}
+	/* Room code: one quiet pill, the code in the display face, a copy symbol at the end. */
 	.room-code {
-		display: grid;
-		grid-template-columns: auto auto;
-		column-gap: 0.85rem;
-		align-items: baseline;
-		background: var(--surface);
-		border: 0.1rem solid var(--line);
-		border-radius: var(--radius);
-		padding: 0.68rem 1.53rem;
-		cursor: pointer;
+		min-height: 4.4rem;
+		padding: 0 1.4rem 0 1.8rem;
+		gap: 0.8rem;
 	}
-	@media (hover: hover) {
-		.room-code:hover {
-			background: color-mix(in srgb, var(--surface) 92%, var(--ink));
-		}
-	}
-	.room-code .label {
-		margin: 0;
-	}
-	.room-code .display {
-		font-size: 2.38rem;
-		font-weight: 800;
-		letter-spacing: 0.15em;
-	}
-	.room-code .hint {
-		grid-column: 1 / -1;
-		font-size: 1.275rem;
+	.room-label {
+		font-size: 1.53rem;
+		font-weight: 500;
 		color: var(--ink-2);
+	}
+	.room-id {
+		font-size: 1.9rem;
+		font-weight: 800;
+		letter-spacing: 0.12em;
+	}
+	.copy-icon {
+		width: 2rem;
+		height: 2rem;
+		fill: none;
+		stroke: var(--ink-2);
+		stroke-width: 1.6;
+		stroke-linecap: round;
+		stroke-linejoin: round;
+	}
+	.copy-icon.done {
+		stroke: var(--correct);
+		stroke-width: 2.2;
 	}
 	.narrow {
 		max-width: 52rem;
@@ -535,17 +552,11 @@
 		text-overflow: ellipsis;
 		white-space: nowrap;
 	}
-	.tag {
-		font-size: 1.275rem;
-		font-weight: 700;
-		padding: 0.255rem 0.935rem;
-		border-radius: 99.9rem;
-		background: var(--accent);
-		color: var(--accent-ink);
-	}
-	.tag.subtle {
-		background: var(--surface-2);
+	.role {
+		margin-left: auto;
+		font-size: 1.4rem;
 		color: var(--ink-2);
+		white-space: nowrap;
 	}
 	.stepper {
 		display: flex;
@@ -695,10 +706,14 @@
 			font-size: 2.38rem;
 		}
 		.room-code {
-			padding: 0.51rem 1.19rem;
+			padding-inline: 1.4rem 1.2rem;
 		}
-		.room-code .display {
-			font-size: 2.04rem;
+		.leave {
+			width: 4.4rem;
+			padding: 0;
+		}
+		.leave-text {
+			display: none;
 		}
 	}
 </style>

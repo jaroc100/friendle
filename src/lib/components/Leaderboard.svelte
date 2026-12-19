@@ -32,7 +32,7 @@
 				<span class="who">
 					<span class="name">
 						{p.name}
-						{#if p.id === you}<span class="you-tag">{t('you')}</span>{/if}
+						{#if p.id === you}<span class="you">· {t('you')}</span>{/if}
 					</span>
 					<span class="stats">{stats(p)}</span>
 				</span>
@@ -65,15 +65,10 @@
 		border-radius: var(--radius);
 	}
 	li.first {
-		background: color-mix(in srgb, var(--accent) 12%, transparent);
-	}
-	.you-tag {
-		margin-left: 0.4rem;
-		padding: 0.1rem 0.7rem;
-		border-radius: 99.9rem;
 		background: var(--surface-2);
-		font-size: 1.2rem;
-		font-weight: 600;
+	}
+	.you {
+		font-weight: 500;
 		color: var(--ink-2);
 	}
 	.place {

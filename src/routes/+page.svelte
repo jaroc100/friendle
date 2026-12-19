@@ -2,6 +2,7 @@
 	import { goto } from '$app/navigation';
 	import { resolve } from '$app/paths';
 	import AvatarPicker from '#lib/components/AvatarPicker.svelte';
+	import Backdrop from '#lib/components/Backdrop.svelte';
 	import LanguagePicker from '#lib/components/LanguagePicker.svelte';
 	import { errorText, setLanguage, t, ui, type MessageKey } from '#lib/i18n.svelte.ts';
 	import { profile, saveProfile } from '#lib/profile.svelte.ts';
@@ -57,6 +58,8 @@
 	}
 </script>
 
+<Backdrop />
+
 <main>
 	<header>
 		<h1 class="logo">Friend<span>le</span></h1>
@@ -84,57 +87,64 @@
 		<div class="spacer"></div>
 		<span class="label" id="lang-label">{t('wordLanguage')}</span>
 		<LanguagePicker value={ui.lang} labelledby="lang-label" onchange={setLanguage} />
-	</section>
 
-	<section class="actions">
-		<button class="btn primary" disabled={busy} onclick={create}>{t('createRoom')}</button>
-		<form class="join" onsubmit={join}>
-			<label class="sr-only" for="code">{t('roomCode')}</label>
-			<input
-				id="code"
-				class="field code"
-				maxlength="4"
-				placeholder="CODE"
-				autocapitalize="characters"
-				autocomplete="off"
-				aria-invalid={codeError ? 'true' : undefined}
-				aria-describedby={codeError ? 'code-error' : undefined}
-				bind:this={codeInput}
-				bind:value={code}
-				oninput={(): void => {
-					codeError = null;
-				}}
-			/>
-			<button class="btn" type="submit">{t('join')}</button>
-		</form>
-		{#if codeError}<p class="error code-error" id="code-error">{t(codeError)}</p>{/if}
+		<div class="actions">
+			<button class="btn primary" disabled={busy} onclick={create}>{t('createRoom')}</button>
+			<form class="join" onsubmit={join}>
+				<label class="sr-only" for="code">{t('roomCode')}</label>
+				<input
+					id="code"
+					class="field code"
+					maxlength="4"
+					placeholder="CODE"
+					autocapitalize="characters"
+					autocomplete="off"
+					aria-invalid={codeError ? 'true' : undefined}
+					aria-describedby={codeError ? 'code-error' : undefined}
+					bind:this={codeInput}
+					bind:value={code}
+					oninput={(): void => {
+						codeError = null;
+					}}
+				/>
+				<button class="btn" type="submit">{t('join')}</button>
+			</form>
+			{#if codeError}<p class="error code-error" id="code-error">{t(codeError)}</p>{/if}
+		</div>
+		{#if error}<p class="error" role="alert">{errorText(error)}</p>{/if}
 	</section>
-	{#if error}<p class="error" role="alert">{errorText(error)}</p>{/if}
 </main>
 
 <style>
 	main {
-		max-width: 52rem;
+		max-width: 54rem;
 		margin: 0 auto;
-		padding: 5.1rem 2.125rem;
+		padding: 6.4rem 2.125rem 5.1rem;
 		display: grid;
-		gap: 2.125rem;
+		gap: 2.8rem;
 	}
 	.logo {
-		font-size: clamp(5.1rem, 12vw, 7.65rem);
+		font-size: clamp(5.6rem, 13vw, 9.6rem);
 		font-weight: 800;
-		line-height: 1;
+		line-height: 0.9;
+		letter-spacing: -0.045em;
 	}
 	.logo span {
 		color: var(--accent);
 	}
+	.card {
+		padding: 3rem;
+	}
 	.spacer {
-		height: 2.125rem;
+		height: 2.4rem;
 	}
 	.actions {
 		display: grid;
 		grid-template-columns: 1fr 1fr;
-		gap: 1.275rem;
+		gap: 1.2rem;
+		margin-top: 3rem;
+		padding-top: 2.4rem;
+		border-top: 0.1rem solid var(--line);
 	}
 	.join {
 		display: flex;
@@ -153,7 +163,13 @@
 		border-radius: 99.9rem;
 		text-align: center;
 	}
-	@media (max-width: 26.25rem) {
+	@media (max-width: 30rem) {
+		main {
+			padding-top: 4rem;
+		}
+		.card {
+			padding: 2.2rem;
+		}
 		.actions {
 			grid-template-columns: 1fr;
 		}

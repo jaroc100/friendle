@@ -42,8 +42,9 @@
 	});
 </script>
 
+<svelte:head><title>{t('gameOver')} · Friendle</title></svelte:head>
+
 <section class="final" aria-labelledby="final-title">
-	<p class="eyebrow">{t('gameOver')}</p>
 	<h1 id="final-title" class="display" tabindex="-1" bind:this={heading}>{headline}</h1>
 
 	<ol class="podium" aria-label={t('leaderboard')}>
@@ -90,17 +91,10 @@
 		text-align: center;
 		padding-block: 1rem 3rem;
 	}
-	.eyebrow {
-		margin: 0;
-		font-size: 1.4rem;
-		font-weight: 700;
-		letter-spacing: 0.08em;
-		text-transform: uppercase;
-		color: var(--ink-2);
-	}
 	h1 {
-		margin: -1.2rem 0 0;
-		font-size: clamp(3.4rem, 9vw, 5.6rem);
+		margin: 0;
+		font-size: clamp(4rem, 10vw, 7.2rem);
+		letter-spacing: -0.04em;
 		font-weight: 800;
 		line-height: 1.05;
 	}
