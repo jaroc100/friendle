@@ -24,6 +24,6 @@ export async function request<T extends object = object>(
 		// Each event's acknowledgement shape is fixed by the server; T names the extra fields.
 		return res as Ack<T>;
 	} catch {
-		return { ok: false, error: 'The server did not answer. Try again.' };
+		return { ok: false, error: 'timeout' };
 	}
 }

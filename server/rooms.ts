@@ -13,6 +13,7 @@ import {
 import type {
 	Avatar,
 	ClientToServerEvents,
+	ErrorCode,
 	Language,
 	Mark,
 	OwnGuess,
@@ -36,7 +37,7 @@ import { isLanguage, isValidGuess, pickWords, score } from './words.ts';
 export type GameServer = Server<ClientToServerEvents, ServerToClientEvents>;
 type GameSocket = Socket<ClientToServerEvents, ServerToClientEvents>;
 
-type AckResult = { ok: true; code?: string } | { ok: false; error: string };
+type AckResult = { ok: true; code?: string } | { ok: false; error: ErrorCode };
 type Reply = (res: AckResult) => void;
 
 interface Player {
@@ -291,22 +292,22 @@ export function attachGame(io: GameServer): void {
 			securityLog(event, { ip, ...details });
 		}
 
-		/** Puts this connection into a room. Returns an error message, or null on success. */
-		function enter(room: Room, data: unknown): string | null {
+		/** Puts this connection into a room. Returns an error code, or null on success. */
+		function enter(room: Room, data: unknown): ErrorCode | null {
 			const token: unknown = field(data, 'playerId');
 			const name: string = cleanName(field(data, 'name'));
 			if (!isToken(token)) {
 				suspicious('invalid_player_token');
-				return 'Something went wrong. Reload the page.';
+				return 'reload';
 			}
-			if (!name) return 'Pick a name first.';
+			if (!name) return 'noName';
 			// Switching rooms leaves the old one; re-joining the same room just refreshes the player.
 			if (current && (current.room !== room || current.player.token !== token)) leave();
 
 			const existing: Player | undefined = room.players.get(token);
 			let player: Player;
 			if (!existing) {
-				if (room.players.size >= MAX_PLAYERS) return 'This room is full.';
+				if (room.players.size >= MAX_PLAYERS) return 'roomFull';
 				player = {
 					id: newPublicId(),
 					token,
@@ -368,12 +369,12 @@ export function attachGame(io: GameServer): void {
 			const done: Reply = reply(ack);
 			if (!createLimit.hit(ip)) {
 				suspicious('room_create_limit');
-				done({ ok: false, error: 'Too many rooms created. Wait a minute.' });
+				done({ ok: false, error: 'tooManyRooms' });
 				return;
 			}
 			if (rooms.size >= MAX_ROOMS) {
 				suspicious('room_capacity_reached', { rooms: rooms.size });
-				done({ ok: false, error: 'The server is full right now. Try again later.' });
+				done({ ok: false, error: 'serverFull' });
 				return;
 			}
 			const language: Language = field(data, 'language') === 'de' ? 'de' : 'en';
@@ -388,7 +389,7 @@ export function attachGame(io: GameServer): void {
 				cleanup: null
 			};
 			rooms.set(room.code, room);
-			const error: string | null = enter(room, data);
+			const error: ErrorCode | null = enter(room, data);
 			if (error) {
 				rooms.delete(room.code);
 				done({ ok: false, error });
@@ -403,13 +404,13 @@ export function attachGame(io: GameServer): void {
 			if (!room) {
 				if (!joinFailLimit.hit(ip)) {
 					suspicious('room_code_guessing');
-					done({ ok: false, error: 'Too many attempts. Wait a minute.' });
+					done({ ok: false, error: 'tooManyAttempts' });
 					return;
 				}
-				done({ ok: false, error: 'No room with that code.' });
+				done({ ok: false, error: 'noRoom' });
 				return;
 			}
-			const error: string | null = enter(room, data);
+			const error: ErrorCode | null = enter(room, data);
 			done(error ? { ok: false, error } : { ok: true, code: room.code });
 		});
 
@@ -423,7 +424,7 @@ export function attachGame(io: GameServer): void {
 			const done: Reply = reply(ack);
 			const ctx: Membership | null = asHost('settings');
 			if (!ctx || ctx.room.phase !== 'lobby') {
-				done({ ok: false, error: 'Only the host can change settings.' });
+				done({ ok: false, error: 'hostOnly' });
 				return;
 			}
 			const { room }: Membership = ctx;
@@ -441,12 +442,12 @@ export function attachGame(io: GameServer): void {
 			const done: Reply = reply(ack);
 			const ctx: Membership | null = asHost('start');
 			if (!ctx) {
-				done({ ok: false, error: 'Only the host can start.' });
+				done({ ok: false, error: 'hostOnly' });
 				return;
 			}
 			const { room }: Membership = ctx;
 			if (room.phase !== 'lobby' && room.phase !== 'finished') {
-				done({ ok: false, error: 'The game is already running.' });
+				done({ ok: false, error: 'alreadyRunning' });
 				return;
 			}
 			room.words = pickWords(room.settings.language, room.settings.rounds);
@@ -462,7 +463,7 @@ export function attachGame(io: GameServer): void {
 			const done: Reply = reply(ack);
 			const ctx: Membership | null = asHost('next');
 			if (!ctx || ctx.room.phase !== 'roundEnd') {
-				done({ ok: false, error: 'Not now.' });
+				done({ ok: false, error: 'notNow' });
 				return;
 			}
 			startRound(ctx.room);
@@ -474,7 +475,7 @@ export function attachGame(io: GameServer): void {
 			const done: Reply = reply(ack);
 			const ctx: Membership | null = asHost('lobby');
 			if (!ctx || ctx.room.phase !== 'finished') {
-				done({ ok: false, error: 'Not now.' });
+				done({ ok: false, error: 'notNow' });
 				return;
 			}
 			const { room }: Membership = ctx;
@@ -494,21 +495,21 @@ export function attachGame(io: GameServer): void {
 		socket.on('game:guess', (data: unknown, ack?: unknown): void => {
 			const done: Reply = reply(ack);
 			if (!current) {
-				done({ ok: false, error: 'Join a room first.' });
+				done({ ok: false, error: 'joinFirst' });
 				return;
 			}
 			const { room, player }: Membership = current;
 			if (room.phase !== 'playing' || player.status !== 'playing') {
-				done({ ok: false, error: 'You are done for this round.' });
+				done({ ok: false, error: 'roundDone' });
 				return;
 			}
 			const word: string = cleanWord(field(data, 'word'));
 			if (!word) {
-				done({ ok: false, error: 'Not enough letters' });
+				done({ ok: false, error: 'tooShort' });
 				return;
 			}
 			if (!isValidGuess(room.settings.language, word)) {
-				done({ ok: false, error: 'Not in word list' });
+				done({ ok: false, error: 'notInList' });
 				return;
 			}
 

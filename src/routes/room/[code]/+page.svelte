@@ -7,26 +7,43 @@
 	import AvatarPicker from '#lib/components/AvatarPicker.svelte';
 	import Board from '#lib/components/Board.svelte';
 	import Keyboard from '#lib/components/Keyboard.svelte';
+	import LanguagePicker from '#lib/components/LanguagePicker.svelte';
 	import MiniBoard from '#lib/components/MiniBoard.svelte';
+	import {
+		errorText,
+		LANGUAGE_NAMES,
+		setLanguage,
+		t,
+		ui,
+		type MessageKey
+	} from '#lib/i18n.svelte.ts';
 	import { profile, saveProfile } from '#lib/profile.svelte.ts';
 	import { shake as shakeEl } from '#lib/shake.ts';
 	import { getSocket, request } from '#lib/socket.ts';
-	import type { Ack, PlayerStatus, PublicPlayer, RoomState } from '#lib/types.ts';
+	import type {
+		Ack,
+		ErrorCode,
+		Language,
+		PlayerStatus,
+		PublicPlayer,
+		RoomState
+	} from '#lib/types.ts';
 	import type { Socket } from 'socket.io-client';
 
 	const code: string = $derived((page.params.code ?? '').toUpperCase());
 
 	let room: RoomState | null = $state<RoomState | null>(null);
-	let joinError: string = $state('');
+	// Messages are kept as codes or keys so they switch language together with the page.
+	let joinError: ErrorCode | null = $state<ErrorCode | null>(null);
 	let needsProfile: boolean = $state(!profile.name.trim());
 	let current: string = $state('');
-	let toast: string = $state('');
+	let toast: ErrorCode | null = $state<ErrorCode | null>(null);
 	let shake: boolean = $state(false);
 	let copied: boolean = $state(false);
 	let copyFailed: boolean = $state(false);
-	let nameError: string = $state('');
+	let nameError: MessageKey | null = $state<MessageKey | null>(null);
 	let nameInput: HTMLInputElement | undefined = $state<HTMLInputElement | undefined>();
-	let hostError: string = $state('');
+	let hostError: ErrorCode | null = $state<ErrorCode | null>(null);
 
 	const me: PublicPlayer | undefined = $derived(
 		room?.players.find((p: PublicPlayer): boolean => p.id === room?.you)
@@ -46,8 +63,13 @@
 		room?.settings.language === 'de' ? /^[a-zäöü]$/ : /^[a-z]$/
 	);
 
+	// The page speaks the language the host picked for the words.
+	$effect((): void => {
+		if (room && room.settings.language !== ui.lang) setLanguage(room.settings.language);
+	});
+
 	async function join(): Promise<void> {
-		joinError = '';
+		joinError = null;
 		const res: Ack = await request('room:join', { code, ...profile });
 		if (!res.ok) joinError = res.error;
 	}
@@ -75,7 +97,7 @@
 	function saveAndJoin(e: SubmitEvent): void {
 		e.preventDefault();
 		if (!profile.name.trim()) {
-			nameError = 'Enter a name so your friends know who you are.';
+			nameError = 'nameMissing';
 			shakeEl(nameInput);
 			nameInput?.focus();
 			return;
@@ -85,20 +107,20 @@
 		join();
 	}
 
-	function flash(message: string): void {
+	function flash(message: ErrorCode): void {
 		toast = message;
 		shake = true;
 		setTimeout((): void => {
 			shake = false;
 		}, 400);
 		setTimeout((): void => {
-			if (toast === message) toast = '';
+			if (toast === message) toast = null;
 		}, 1800);
 	}
 
 	async function submit(): Promise<void> {
 		if ([...current].length !== 5) {
-			flash('Not enough letters');
+			flash('tooShort');
 			return;
 		}
 		const res: Ack = await request('game:guess', { word: current });
@@ -124,7 +146,7 @@
 		event: 'room:settings' | 'game:start' | 'game:next' | 'game:lobby',
 		data?: unknown
 	): Promise<void> {
-		hostError = '';
+		hostError = null;
 		const res: Ack = await request(event, data);
 		if (!res.ok) hostError = res.error;
 	}
@@ -146,14 +168,19 @@
 		}, 1500);
 	}
 
-	const statusText = (s: PlayerStatus, n: number): string =>
+	function leaveRoom(): void {
+		// Leaving the page unmounts it, which tells the server through `room:leave`.
+		goto(resolve('/'));
+	}
+
+	const statusText = (s: PlayerStatus, n: number, max: number): string =>
 		s === 'solved'
-			? `Solved in ${n}`
+			? t('solvedIn', { n })
 			: s === 'failed'
-				? 'Out of guesses'
+				? t('outOfGuesses')
 				: n
-					? `${n} of 6`
-					: 'Thinking…';
+					? t('guessOf', { n, total: max })
+					: t('thinking');
 </script>
 
 <svelte:window {onkeydown} />
@@ -161,19 +188,25 @@
 <main>
 	<header class="top">
 		<a href={resolve('/')} class="logo display">Friend<span>le</span></a>
-		<button class="room-code" onclick={copyLink} title="Copy invite link">
-			<span class="label">Room</span>
-			<span class="display">{code}</span>
-			<span class="hint">
-				{copied ? 'Link copied' : copyFailed ? "Couldn't copy" : 'Copy link'}
-			</span>
-		</button>
+		<div class="top-actions">
+			<button class="btn leave" onclick={leaveRoom} aria-label={t('leaveRoom')}>
+				<span aria-hidden="true">←</span>
+				{t('leave')}
+			</button>
+			<button class="room-code" onclick={copyLink} title={t('copyInvite')}>
+				<span class="label">{t('room')}</span>
+				<span class="display">{code}</span>
+				<span class="hint" aria-live="polite">
+					{copied ? t('linkCopied') : copyFailed ? t('copyFailed') : t('copyLink')}
+				</span>
+			</button>
+		</div>
 	</header>
 
 	{#if needsProfile}
 		<form class="card narrow" onsubmit={saveAndJoin}>
-			<h2>Join room {code}</h2>
-			<label class="label" for="name">Your name</label>
+			<h2>{t('joinRoomTitle', { code })}</h2>
+			<label class="label" for="name">{t('yourName')}</label>
 			<input
 				id="name"
 				class="field"
@@ -183,57 +216,57 @@
 				bind:this={nameInput}
 				bind:value={profile.name}
 				oninput={(): void => {
-					nameError = '';
+					nameError = null;
 				}}
 				autocomplete="nickname"
 			/>
-			{#if nameError}<p class="error" id="name-error">{nameError}</p>{/if}
-			<div style="height: 1rem"></div>
+			{#if nameError}<p class="error" id="name-error">{t(nameError)}</p>{/if}
+			<div style="height: 1.7rem"></div>
 			<AvatarPicker bind:avatar={profile.avatar} />
-			<div style="height: 1rem"></div>
-			<button class="btn primary" type="submit">Join Room</button>
+			<div style="height: 1.7rem"></div>
+			<button class="btn primary" type="submit">{t('joinRoom')}</button>
 		</form>
 	{:else if joinError}
 		<div class="card narrow">
-			<h2>Can't join {code}</h2>
-			<p class="error">{joinError}</p>
+			<h2>{t('cantJoin', { code })}</h2>
+			<p class="error">{errorText(joinError)}</p>
 			<button
 				class="btn"
 				onclick={(): void => {
 					goto(resolve('/'));
 				}}
 			>
-				Back to Start
+				{t('backToStart')}
 			</button>
 		</div>
 	{:else if !room}
-		<p class="muted center">Connecting…</p>
+		<p class="muted center">{t('connecting')}</p>
 	{:else if room.phase === 'lobby'}
 		<section class="lobby">
 			<div class="card">
-				<h2>Players <span class="muted">{room.players.length}</span></h2>
+				<h2>{t('players')} <span class="muted">{room.players.length}</span></h2>
 				<ul class="players">
 					{#each room.players as p (p.id)}
 						<li>
 							<AvatarBadge avatar={p.avatar} />
 							<span class="name">{p.name}</span>
-							{#if p.id === room.hostId}<span class="tag">Host</span>{/if}
-							{#if p.id === room.you}<span class="tag subtle">You</span>{/if}
+							{#if p.id === room.hostId}<span class="tag">{t('host')}</span>{/if}
+							{#if p.id === room.you}<span class="tag subtle">{t('you')}</span>{/if}
 						</li>
 					{/each}
 				</ul>
 				{#if room.players.length < 2}
-					<p class="muted">Share the room code so friends can join.</p>
+					<p class="muted">{t('shareCode')}</p>
 				{/if}
 			</div>
 
 			<div class="card">
-				<h2>Game Settings</h2>
-				<label class="label" for="rounds">Rounds</label>
+				<h2>{t('gameSettings')}</h2>
+				<label class="label" for="rounds">{t('rounds')}</label>
 				<div class="stepper">
 					<button
 						class="btn"
-						aria-label="Fewer rounds"
+						aria-label={t('fewerRounds')}
 						disabled={!isHost || room.settings.rounds <= 1}
 						onclick={(): void => changeRounds(-1)}
 					>
@@ -242,43 +275,39 @@
 					<output id="rounds" class="display">{room.settings.rounds}</output>
 					<button
 						class="btn"
-						aria-label="More rounds"
+						aria-label={t('moreRounds')}
 						disabled={!isHost || room.settings.rounds >= 10}
 						onclick={(): void => changeRounds(1)}
 					>
 						+
 					</button>
 				</div>
-				<span class="label" id="lang-label">Language</span>
-				<div class="segmented" role="radiogroup" aria-labelledby="lang-label">
-					{#each [['en', 'English'], ['de', 'Deutsch']] as [value, text] (value)}
-						<button
-							role="radio"
-							aria-checked={room.settings.language === value}
-							disabled={!isHost}
-							onclick={(): void => void send('room:settings', { language: value })}
-						>
-							{text}
-						</button>
-					{/each}
+				<span class="label" id="lang-label">{t('language')}</span>
+				<div class="lang">
+					<LanguagePicker
+						value={room.settings.language}
+						labelledby="lang-label"
+						disabled={!isHost}
+						onchange={(language: Language): void => void send('room:settings', { language })}
+					/>
 				</div>
 				{#if isHost}
 					<button class="btn primary full" onclick={(): void => void send('game:start')}>
-						Start Game
+						{t('startGame')}
 					</button>
 				{:else}
-					<p class="muted">Waiting for the host to start.</p>
+					<p class="muted">{t('waitStart')}</p>
 				{/if}
-				{#if hostError}<p class="error" role="alert">{hostError}</p>{/if}
+				{#if hostError}<p class="error" role="alert">{errorText(hostError)}</p>{/if}
 			</div>
 		</section>
 	{:else}
 		<section class="game">
 			<div class="play">
 				<p class="round muted">
-					Round {room.round} of {room.settings.rounds} · {room.settings.language === 'de'
-						? 'Deutsch'
-						: 'English'}
+					{t('roundOf', { round: room.round, total: room.settings.rounds })} · {LANGUAGE_NAMES[
+						room.settings.language
+					]}
 				</p>
 				<div class="board-wrap">
 					<Board
@@ -287,57 +316,57 @@
 						maxGuesses={room.maxGuesses}
 						{shake}
 					/>
-					{#if toast}<div class="toast" role="status">{toast}</div>{/if}
+					{#if toast}<div class="toast" role="status">{errorText(toast)}</div>{/if}
 				</div>
 
 				{#if room.phase === 'playing'}
 					{#if me?.status === 'solved'}
-						<p class="center done">You got it! Waiting for the others…</p>
+						<p class="center done">{t('solvedWait')}</p>
 					{:else if me?.status === 'failed'}
-						<p class="center done">Out of guesses. Waiting for the others…</p>
+						<p class="center done">{t('failedWait')}</p>
 					{/if}
 					<Keyboard language={room.settings.language} guesses={room.guesses} {onkey} />
 				{:else}
 					<div class="card result">
-						<p class="label">The word was</p>
+						<p class="label">{t('wordWas')}</p>
 						<p class="answer display">{room.answer?.toUpperCase()}</p>
 						{#if room.phase === 'finished'}
-							<h2>Final Standings</h2>
+							<h2>{t('finalStandings')}</h2>
 							<ol class="standings">
 								{#each standings as p, i (p.id)}
 									<li>
 										<span class="place display">{i + 1}</span>
 										<AvatarBadge avatar={p.avatar} size={32} />
 										<span class="name">{p.name}</span>
-										<span class="pts">{p.score} pts</span>
+										<span class="pts">{t('points', { n: p.score })}</span>
 									</li>
 								{/each}
 							</ol>
 							{#if isHost}
 								<div class="row-btns">
 									<button class="btn" onclick={(): void => void send('game:lobby')}>
-										Back to Lobby
+										{t('backToLobby')}
 									</button>
 									<button class="btn primary" onclick={(): void => void send('game:start')}>
-										Play Again
+										{t('playAgain')}
 									</button>
 								</div>
 							{:else}
-								<p class="muted">Waiting for the host.</p>
+								<p class="muted">{t('waitHost')}</p>
 							{/if}
 						{:else if isHost}
 							<button class="btn primary full" onclick={(): void => void send('game:next')}>
-								Next Round
+								{t('nextRound')}
 							</button>
 						{:else}
-							<p class="muted">Waiting for the host to start the next round.</p>
+							<p class="muted">{t('waitNext')}</p>
 						{/if}
-						{#if hostError}<p class="error" role="alert">{hostError}</p>{/if}
+						{#if hostError}<p class="error" role="alert">{errorText(hostError)}</p>{/if}
 					</div>
 				{/if}
 			</div>
 
-			<aside class="friends" aria-label="Other players">
+			<aside class="friends" aria-label={t('otherPlayers')}>
 				{#each others as p (p.id)}
 					<div
 						class="friend card"
@@ -348,17 +377,19 @@
 						<div class="who">
 							<span class="name">{p.name}</span>
 							<span class="status">
-								{p.connected ? statusText(p.status, p.rows.length) : 'Left'}
+								{p.connected ? statusText(p.status, p.rows.length, room.maxGuesses) : t('left')}
 							</span>
-							<span class="pts">{p.score} pts</span>
+							<span class="pts">{t('points', { n: p.score })}</span>
 						</div>
 						<MiniBoard rows={p.rows} maxGuesses={room.maxGuesses} />
 					</div>
 				{:else}
-					<p class="muted">You're playing solo. Share the code {code} to add friends.</p>
+					<p class="muted">{t('solo', { code })}</p>
 				{/each}
 				{#if me}
-					<p class="muted my-score">Your score: <strong>{me.score} pts</strong></p>
+					<p class="muted my-score">
+						{t('yourScore')} <strong>{t('points', { n: me.score })}</strong>
+					</p>
 				{/if}
 			</aside>
 		</section>
@@ -367,18 +398,18 @@
 
 <style>
 	main {
-		max-width: 1040px;
+		max-width: 104rem;
 		margin: 0 auto;
-		padding: 1rem 1.25rem 2rem;
+		padding: 1.7rem 2.125rem 3.4rem;
 	}
 	.top {
 		display: flex;
 		justify-content: space-between;
 		align-items: center;
-		margin-bottom: 1.25rem;
+		margin-bottom: 2.125rem;
 	}
 	.logo {
-		font-size: 1.75rem;
+		font-size: 2.975rem;
 		font-weight: 800;
 		color: var(--ink);
 		text-decoration: none;
@@ -386,38 +417,53 @@
 	.logo span {
 		color: var(--accent);
 	}
+	.top-actions {
+		display: flex;
+		align-items: center;
+		gap: 0.85rem;
+	}
+	.leave {
+		min-height: 4.4rem;
+		padding: 0 1.53rem;
+		font-size: 1.53rem;
+	}
 	.room-code {
 		display: grid;
 		grid-template-columns: auto auto;
-		column-gap: 0.5rem;
+		column-gap: 0.85rem;
 		align-items: baseline;
 		background: var(--surface);
-		border: 1px solid var(--line);
+		border: 0.1rem solid var(--line);
 		border-radius: var(--radius);
-		padding: 0.4rem 0.9rem;
+		padding: 0.68rem 1.53rem;
 		cursor: pointer;
+	}
+	@media (hover: hover) {
+		.room-code:hover {
+			background: color-mix(in srgb, var(--surface) 92%, var(--ink));
+		}
 	}
 	.room-code .label {
 		margin: 0;
 	}
 	.room-code .display {
-		font-size: 1.4rem;
+		font-size: 2.38rem;
 		font-weight: 800;
 		letter-spacing: 0.15em;
 	}
 	.room-code .hint {
 		grid-column: 1 / -1;
-		font-size: 0.75rem;
+		font-size: 1.275rem;
 		color: var(--ink-2);
 	}
 	.narrow {
-		max-width: 520px;
-		margin: 2rem auto;
+		max-width: 52rem;
+		margin: 3.4rem auto;
 		display: grid;
-		gap: 0.25rem;
+		gap: 0.425rem;
 	}
 	.narrow h2 {
-		margin-bottom: 0.75rem;
+		margin-bottom: 1.275rem;
 	}
 	.muted {
 		color: var(--ink-2);
@@ -430,22 +476,22 @@
 	.lobby {
 		display: grid;
 		grid-template-columns: 1fr 1fr;
-		gap: 1.25rem;
+		gap: 2.125rem;
 	}
 	.lobby h2 {
-		margin-bottom: 1rem;
+		margin-bottom: 1.7rem;
 	}
 	.players {
 		list-style: none;
 		margin: 0;
 		padding: 0;
 		display: grid;
-		gap: 0.6rem;
+		gap: 1.02rem;
 	}
 	.players li {
 		display: flex;
 		align-items: center;
-		gap: 0.75rem;
+		gap: 1.275rem;
 	}
 	.name {
 		font-weight: 600;
@@ -454,10 +500,10 @@
 		white-space: nowrap;
 	}
 	.tag {
-		font-size: 0.75rem;
+		font-size: 1.275rem;
 		font-weight: 700;
-		padding: 0.15rem 0.55rem;
-		border-radius: 999px;
+		padding: 0.255rem 0.935rem;
+		border-radius: 99.9rem;
 		background: var(--accent);
 		color: var(--accent-ink);
 	}
@@ -468,44 +514,22 @@
 	.stepper {
 		display: flex;
 		align-items: center;
-		gap: 1rem;
-		margin-bottom: 1.25rem;
+		gap: 1.7rem;
+		margin-bottom: 2.125rem;
 	}
 	.stepper .btn {
-		width: 48px;
+		width: 4.8rem;
 		padding: 0;
-		font-size: 1.25rem;
+		font-size: 2.125rem;
 	}
 	.stepper output {
-		font-size: 2rem;
+		font-size: 3.4rem;
 		font-weight: 800;
 		min-width: 2ch;
 		text-align: center;
 	}
-	.segmented {
-		display: grid;
-		grid-template-columns: 1fr 1fr;
-		background: var(--surface-2);
-		border-radius: 999px;
-		padding: 4px;
-		margin-bottom: 1.5rem;
-	}
-	.segmented button {
-		min-height: 40px;
-		border: 0;
-		border-radius: 999px;
-		background: transparent;
-		font-weight: 600;
-		cursor: pointer;
-	}
-	.segmented button[aria-checked='true'] {
-		background: var(--surface);
-		box-shadow:
-			var(--shadow),
-			0 0 0 1px var(--line);
-	}
-	.segmented button:disabled {
-		cursor: default;
+	.lang {
+		margin-bottom: 2.55rem;
 	}
 	.full {
 		width: 100%;
@@ -514,13 +538,13 @@
 	/* Game */
 	.game {
 		display: grid;
-		grid-template-columns: 1fr 300px;
-		gap: 1.5rem;
+		grid-template-columns: 1fr 30rem;
+		gap: 2.55rem;
 		align-items: start;
 	}
 	.play {
 		display: grid;
-		gap: 1rem;
+		gap: 1.7rem;
 	}
 	.round {
 		text-align: center;
@@ -532,15 +556,16 @@
 	}
 	.toast {
 		position: absolute;
-		top: -0.5rem;
+		top: -0.85rem;
 		left: 50%;
 		transform: translateX(-50%);
 		background: var(--ink);
 		color: var(--bg);
-		padding: 0.5rem 1rem;
-		border-radius: 999px;
+		padding: 0.85rem 1.7rem;
+		border-radius: 99.9rem;
 		font-weight: 700;
-		font-size: 0.9rem;
+		font-size: 1.53rem;
+		white-space: nowrap;
 	}
 	.done {
 		margin: 0;
@@ -548,33 +573,33 @@
 	}
 	.result {
 		text-align: center;
-		width: min(100%, 420px);
+		width: min(100%, 42rem);
 		margin: 0 auto;
 	}
 	.result .label {
 		margin: 0;
 	}
 	.answer {
-		font-size: 2.5rem;
+		font-size: 4.25rem;
 		font-weight: 800;
 		letter-spacing: 0.12em;
-		margin: 0 0 1rem;
+		margin: 0 0 1.7rem;
 	}
 	.standings {
 		list-style: none;
 		padding: 0;
-		margin: 1rem 0;
+		margin: 1.7rem 0;
 		display: grid;
-		gap: 0.5rem;
+		gap: 0.85rem;
 		text-align: left;
 	}
 	.standings li {
 		display: flex;
 		align-items: center;
-		gap: 0.75rem;
+		gap: 1.275rem;
 	}
 	.place {
-		width: 1.5rem;
+		width: 2.55rem;
 		font-weight: 800;
 		color: var(--ink-2);
 	}
@@ -584,19 +609,19 @@
 	.row-btns {
 		display: grid;
 		grid-template-columns: 1fr 1fr;
-		gap: 0.75rem;
+		gap: 1.275rem;
 	}
 
 	.friends {
 		display: grid;
-		gap: 0.75rem;
+		gap: 1.275rem;
 	}
 	.friend {
 		display: flex;
 		align-items: center;
-		gap: 0.75rem;
-		padding: 0.75rem;
-		border-width: 2px;
+		gap: 1.275rem;
+		padding: 1.275rem;
+		border-width: 0.2rem;
 	}
 	.friend.solved {
 		border-color: var(--correct);
@@ -611,7 +636,7 @@
 	}
 	.status,
 	.pts {
-		font-size: 0.8rem;
+		font-size: 1.36rem;
 		color: var(--ink-2);
 	}
 	.my-score {
@@ -619,7 +644,7 @@
 		margin: 0;
 	}
 
-	@media (max-width: 800px) {
+	@media (max-width: 50rem) {
 		.lobby,
 		.game {
 			grid-template-columns: 1fr;
@@ -628,12 +653,27 @@
 		.friends {
 			order: -1;
 			grid-auto-flow: column;
-			grid-auto-columns: minmax(220px, 1fr);
+			grid-auto-columns: minmax(22rem, 1fr);
 			overflow-x: auto;
-			padding-bottom: 0.25rem;
+			padding-bottom: 0.425rem;
 		}
 		.my-score {
 			display: none;
+		}
+	}
+	/* Narrow phones: less side margin so the 11-key German rows keep keys at least 28 px wide. */
+	@media (max-width: 26.25rem) {
+		main {
+			padding-inline: 0.85rem;
+		}
+		.logo {
+			font-size: 2.38rem;
+		}
+		.room-code {
+			padding: 0.51rem 1.19rem;
+		}
+		.room-code .display {
+			font-size: 2.04rem;
 		}
 	}
 </style>

@@ -14,13 +14,13 @@
 <style>
 	.mini {
 		display: grid;
-		grid-template-columns: repeat(5, 9px);
-		gap: 2px;
+		grid-template-columns: repeat(5, 0.9rem);
+		gap: 0.2rem;
 	}
 	span {
-		width: 9px;
-		height: 9px;
-		border-radius: 2px;
+		width: 0.9rem;
+		height: 0.9rem;
+		border-radius: 0.2rem;
 		background: var(--surface-2);
 	}
 	.correct {

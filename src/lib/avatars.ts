@@ -6,15 +6,6 @@ export const AVATAR_STYLES = ['thumbs', 'critters', 'moods', 'bears', 'cats', 'p
 
 export type AvatarStyle = (typeof AVATAR_STYLES)[number];
 
-export const STYLE_LABELS: Readonly<Record<AvatarStyle, string>> = {
-	thumbs: 'Thumbs',
-	critters: 'Critters',
-	moods: 'Moods',
-	bears: 'Bears',
-	cats: 'Cats',
-	'pixel-art': 'Pixel'
-};
-
 export const COLORS: readonly string[] = [
 	'#7c5cff',
 	'#ff5c8a',

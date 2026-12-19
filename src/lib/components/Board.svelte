@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { markText, t } from '#lib/i18n.svelte.ts';
 	import type { Mark, OwnGuess } from '#lib/types.ts';
 
 	interface Row {
@@ -26,7 +27,7 @@
 	);
 </script>
 
-<div class="board" role="grid" aria-label="Your guesses">
+<div class="board" role="grid" aria-label={t('yourGuesses')}>
 	{#each rows as row, r (r)}
 		<div class="row" class:shake={shake && row.active} role="row">
 			{#each { length: 5 }, c (c)}
@@ -38,7 +39,9 @@
 					class:revealed={row.done}
 					style="--i: {c}"
 					role="gridcell"
-					aria-label={letter ? `${letter.toUpperCase()}${mark ? `, ${mark}` : ''}` : 'empty'}
+					aria-label={letter
+						? `${letter.toUpperCase()}${mark ? `, ${markText(mark)}` : ''}`
+						: t('empty')}
 				>
 					{letter.toUpperCase()}
 				</div>
@@ -50,25 +53,33 @@
 <style>
 	.board {
 		display: grid;
-		gap: 6px;
-		width: min(100%, 330px);
+		gap: 0.6rem;
+		/* Shrinks on short screens so the keyboard stays visible without scrolling. */
+		/* --chrome: height of everything else on screen (header, friends, keyboard). */
+		--chrome: 49rem;
+		width: min(100%, 33rem, max(24rem, calc((100dvh - var(--chrome)) * 0.83)));
 		margin: 0 auto;
+		/* Letter size follows the board width (cqi), so tiles never grow when filled. */
+		container-type: inline-size;
 	}
 	.row {
 		display: grid;
-		grid-template-columns: repeat(5, 1fr);
-		gap: 6px;
+		/* minmax(0, 1fr): columns stay equal and ignore the width of their letters. */
+		grid-template-columns: repeat(5, minmax(0, 1fr));
+		gap: 0.6rem;
 	}
 	.tile {
 		aspect-ratio: 1;
 		display: grid;
 		place-items: center;
-		border-radius: 12px;
-		border: 2px solid var(--line);
+		border-radius: 1.2rem;
+		border: 0.2rem solid var(--line);
 		background: var(--surface);
 		font-family: var(--font-display), sans-serif;
 		font-weight: 800;
-		font-size: clamp(1.5rem, 7vw, 2rem);
+		min-width: 0;
+		font-size: min(3.4rem, 10cqi);
+		line-height: 1;
 	}
 	.tile.filled {
 		border-color: var(--ink-2);
@@ -92,6 +103,12 @@
 	.shake {
 		animation: shake 0.4s;
 	}
+	/* On wide screens the friends sit beside the board, not above it. */
+	@media (width > 50rem) {
+		.board {
+			--chrome: 34rem;
+		}
+	}
 	@keyframes pop {
 		50% {
 			transform: scale(1.08);
@@ -108,11 +125,11 @@
 	@keyframes shake {
 		20%,
 		60% {
-			transform: translateX(-6px);
+			transform: translateX(-0.6rem);
 		}
 		40%,
 		80% {
-			transform: translateX(6px);
+			transform: translateX(0.6rem);
 		}
 	}
 </style>

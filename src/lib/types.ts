@@ -55,7 +55,25 @@ export interface RoomState {
 	maxGuesses: number;
 }
 
-export type Ack<T = object> = ({ ok: true } & T) | { ok: false; error: string };
+/** Why a request failed. The client turns each code into a message in the page's language. */
+export type ErrorCode =
+	| 'reload'
+	| 'noName'
+	| 'roomFull'
+	| 'tooManyRooms'
+	| 'serverFull'
+	| 'tooManyAttempts'
+	| 'noRoom'
+	| 'hostOnly'
+	| 'alreadyRunning'
+	| 'notNow'
+	| 'joinFirst'
+	| 'roundDone'
+	| 'tooShort'
+	| 'notInList'
+	| 'timeout';
+
+export type Ack<T = object> = ({ ok: true } & T) | { ok: false; error: ErrorCode };
 
 /** Acknowledgement callback the client passes with each request. */
 export type AckFn<T = object> = (res: Ack<T>) => void;

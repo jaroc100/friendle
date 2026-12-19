@@ -1,9 +1,9 @@
 const KEYFRAMES: Keyframe[] = [
 	{ transform: 'translateX(0)' },
-	{ transform: 'translateX(-8px)' },
-	{ transform: 'translateX(7px)' },
-	{ transform: 'translateX(-5px)' },
-	{ transform: 'translateX(3px)' },
+	{ transform: 'translateX(-0.8rem)' },
+	{ transform: 'translateX(0.7rem)' },
+	{ transform: 'translateX(-0.5rem)' },
+	{ transform: 'translateX(0.3rem)' },
 	{ transform: 'translateX(0)' }
 ];
 

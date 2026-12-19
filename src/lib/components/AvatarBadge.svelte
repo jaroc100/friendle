@@ -22,7 +22,7 @@
 	});
 </script>
 
-<span class="avatar" class:dim style="--c: {avatar.color}; --s: {size}px" aria-hidden="true">
+<span class="avatar" class:dim style="--c: {avatar.color}; --s: {size / 10}rem" aria-hidden="true">
 	{#if src}<img {src} alt="" width={size} height={size} />{/if}
 </span>
 
@@ -35,7 +35,7 @@
 		border-radius: 30%;
 		overflow: hidden;
 		background: var(--c);
-		box-shadow: 0 0 0 2px var(--surface);
+		box-shadow: 0 0 0 0.2rem var(--surface);
 	}
 	img {
 		display: block;

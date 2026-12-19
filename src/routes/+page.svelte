@@ -2,15 +2,18 @@
 	import { goto } from '$app/navigation';
 	import { resolve } from '$app/paths';
 	import AvatarPicker from '#lib/components/AvatarPicker.svelte';
+	import LanguagePicker from '#lib/components/LanguagePicker.svelte';
+	import { errorText, setLanguage, t, ui, type MessageKey } from '#lib/i18n.svelte.ts';
 	import { profile, saveProfile } from '#lib/profile.svelte.ts';
 	import { shake } from '#lib/shake.ts';
 	import { request } from '#lib/socket.ts';
-	import type { Ack } from '#lib/types.ts';
+	import type { Ack, ErrorCode } from '#lib/types.ts';
 
 	let code: string = $state('');
-	let nameError: string = $state('');
-	let codeError: string = $state('');
-	let error: string = $state('');
+	// Messages are kept as keys so they switch language together with the page.
+	let nameError: MessageKey | null = $state<MessageKey | null>(null);
+	let codeError: MessageKey | null = $state<MessageKey | null>(null);
+	let error: ErrorCode | null = $state<ErrorCode | null>(null);
 	let busy: boolean = $state(false);
 	let nameInput: HTMLInputElement | undefined = $state<HTMLInputElement | undefined>();
 	let codeInput: HTMLInputElement | undefined = $state<HTMLInputElement | undefined>();
@@ -18,19 +21,20 @@
 	/** Marks the name field as invalid, shakes it and moves focus there. Returns false if empty. */
 	function checkName(): boolean {
 		if (profile.name.trim()) return true;
-		nameError = 'Enter a name so your friends know who you are.';
+		nameError = 'nameMissing';
 		shake(nameInput);
 		nameInput?.focus();
 		return false;
 	}
 
 	async function create(): Promise<void> {
-		error = '';
+		error = null;
 		if (!checkName()) return;
 		busy = true;
 		saveProfile();
 		const res: Ack<{ code: string }> = await request<{ code: string }>('room:create', {
-			...profile
+			...profile,
+			language: ui.lang
 		});
 		busy = false;
 		if (res.ok) goto(resolve('/room/[code]', { code: res.code }));
@@ -39,11 +43,11 @@
 
 	function join(e: SubmitEvent): void {
 		e.preventDefault();
-		error = '';
+		error = null;
 		if (!checkName()) return;
 		const c: string = code.trim().toUpperCase();
 		if (!/^[A-Z]{4}$/.test(c)) {
-			codeError = c ? 'Room codes have 4 letters.' : 'Enter the 4-letter room code.';
+			codeError = c ? 'codeLength' : 'codeMissing';
 			shake(codeInput);
 			codeInput?.focus();
 			return;
@@ -56,34 +60,37 @@
 <main>
 	<header>
 		<h1 class="logo">Friend<span>le</span></h1>
-		<p>Guess the same word as your friends, and watch their boards fill up live.</p>
+		<p>{t('tagline')}</p>
 	</header>
 
 	<section class="card">
-		<label class="label" for="name">Your name</label>
+		<label class="label" for="name">{t('yourName')}</label>
 		<input
 			id="name"
 			class="field"
 			maxlength="20"
 			autocomplete="nickname"
-			placeholder="e.g. Sam"
+			placeholder={t('namePlaceholder')}
 			aria-invalid={nameError ? 'true' : undefined}
 			aria-describedby={nameError ? 'name-error' : undefined}
 			bind:this={nameInput}
 			bind:value={profile.name}
 			oninput={(): void => {
-				nameError = '';
+				nameError = null;
 			}}
 		/>
-		{#if nameError}<p class="error" id="name-error">{nameError}</p>{/if}
+		{#if nameError}<p class="error" id="name-error">{t(nameError)}</p>{/if}
 		<div class="spacer"></div>
 		<AvatarPicker bind:avatar={profile.avatar} />
+		<div class="spacer"></div>
+		<span class="label" id="lang-label">{t('wordLanguage')}</span>
+		<LanguagePicker value={ui.lang} labelledby="lang-label" onchange={setLanguage} />
 	</section>
 
 	<section class="actions">
-		<button class="btn primary" disabled={busy} onclick={create}>Create Room</button>
+		<button class="btn primary" disabled={busy} onclick={create}>{t('createRoom')}</button>
 		<form class="join" onsubmit={join}>
-			<label class="sr-only" for="code">Room code</label>
+			<label class="sr-only" for="code">{t('roomCode')}</label>
 			<input
 				id="code"
 				class="field code"
@@ -96,26 +103,26 @@
 				bind:this={codeInput}
 				bind:value={code}
 				oninput={(): void => {
-					codeError = '';
+					codeError = null;
 				}}
 			/>
-			<button class="btn" type="submit">Join</button>
+			<button class="btn" type="submit">{t('join')}</button>
 		</form>
-		{#if codeError}<p class="error code-error" id="code-error">{codeError}</p>{/if}
+		{#if codeError}<p class="error code-error" id="code-error">{t(codeError)}</p>{/if}
 	</section>
-	{#if error}<p class="error" role="alert">{error}</p>{/if}
+	{#if error}<p class="error" role="alert">{errorText(error)}</p>{/if}
 </main>
 
 <style>
 	main {
-		max-width: 520px;
+		max-width: 52rem;
 		margin: 0 auto;
-		padding: 3rem 1.25rem;
+		padding: 5.1rem 2.125rem;
 		display: grid;
-		gap: 1.25rem;
+		gap: 2.125rem;
 	}
 	.logo {
-		font-size: clamp(3rem, 12vw, 4.5rem);
+		font-size: clamp(5.1rem, 12vw, 7.65rem);
 		font-weight: 800;
 		line-height: 1;
 	}
@@ -124,19 +131,19 @@
 	}
 	header p {
 		color: var(--ink-2);
-		margin: 0.5rem 0 0;
+		margin: 0.85rem 0 0;
 	}
 	.spacer {
-		height: 1.25rem;
+		height: 2.125rem;
 	}
 	.actions {
 		display: grid;
 		grid-template-columns: 1fr 1fr;
-		gap: 0.75rem;
+		gap: 1.275rem;
 	}
 	.join {
 		display: flex;
-		gap: 0.5rem;
+		gap: 0.85rem;
 	}
 	.code-error {
 		grid-column: 2;
@@ -148,10 +155,10 @@
 		font-family: var(--font-display), sans-serif;
 		font-weight: 700;
 		min-width: 0;
-		border-radius: 999px;
+		border-radius: 99.9rem;
 		text-align: center;
 	}
-	@media (max-width: 420px) {
+	@media (max-width: 26.25rem) {
 		.actions {
 			grid-template-columns: 1fr;
 		}
