@@ -3,8 +3,7 @@
 	import { resolve } from '$app/paths';
 	import AvatarPicker from '#lib/components/AvatarPicker.svelte';
 	import Backdrop from '#lib/components/Backdrop.svelte';
-	import LanguagePicker from '#lib/components/LanguagePicker.svelte';
-	import { errorText, setLanguage, t, ui, type MessageKey } from '#lib/i18n.svelte.ts';
+	import { errorText, t, type MessageKey } from '#lib/i18n.svelte.ts';
 	import { profile, saveProfile } from '#lib/profile.svelte.ts';
 	import { shake } from '#lib/shake.ts';
 	import { request } from '#lib/socket.ts';
@@ -33,10 +32,7 @@
 		if (!checkName()) return;
 		busy = true;
 		saveProfile();
-		const res: Ack<{ code: string }> = await request<{ code: string }>('room:create', {
-			...profile,
-			language: ui.lang
-		});
+		const res: Ack<{ code: string }> = await request<{ code: string }>('room:create', profile);
 		busy = false;
 		if (res.ok) goto(resolve('/room/[code]', { code: res.code }));
 		else error = res.error;
@@ -84,9 +80,6 @@
 		{#if nameError}<p class="error" id="name-error">{t(nameError)}</p>{/if}
 		<div class="spacer"></div>
 		<AvatarPicker bind:avatar={profile.avatar} />
-		<div class="spacer"></div>
-		<span class="label" id="lang-label">{t('wordLanguage')}</span>
-		<LanguagePicker value={ui.lang} labelledby="lang-label" onchange={setLanguage} />
 
 		<div class="actions">
 			<button class="btn primary" disabled={busy} onclick={create}>{t('createRoom')}</button>

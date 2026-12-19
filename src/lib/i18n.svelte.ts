@@ -8,7 +8,6 @@ const EN = {
 	yourName: 'Your name',
 	namePlaceholder: 'e.g. Sam',
 	nameMissing: 'Enter a name so your friends know who you are.',
-	wordLanguage: 'Word language',
 	createRoom: 'Create Room',
 	roomCode: 'Room code',
 	join: 'Join',
@@ -128,7 +127,6 @@ const DE: Readonly<Record<MessageKey, string>> = {
 	yourName: 'Dein Name',
 	namePlaceholder: 'z. B. Sam',
 	nameMissing: 'Gib einen Namen ein, damit deine Freunde wissen, wer du bist.',
-	wordLanguage: 'Sprache der Wörter',
 	createRoom: 'Raum erstellen',
 	roomCode: 'Raumcode',
 	join: 'Beitreten',
@@ -256,8 +254,8 @@ function initialLanguage(): Language {
 }
 
 /**
- * The page's language. It follows the word language: the choice on the start page, and inside
- * a room the language the host picked.
+ * The page's language. Inside a room it follows the language the host picked for the words;
+ * the start page keeps the last one used.
  */
 export const ui: { lang: Language } = $state({ lang: initialLanguage() });
 

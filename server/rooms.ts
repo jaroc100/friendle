@@ -461,11 +461,11 @@ export function attachGame(io: GameServer): void {
 				done({ ok: false, error: 'serverFull' });
 				return;
 			}
-			const language: Language = field(data, 'language') === 'de' ? 'de' : 'en';
+			// New rooms start in English; the host can switch the language in the lobby.
 			const room: Room = {
 				code: newCode(),
 				hostId: '',
-				settings: { rounds: 3, language },
+				settings: { rounds: 3, language: 'en' },
 				phase: 'lobby',
 				round: 0,
 				roundStartedAt: 0,
