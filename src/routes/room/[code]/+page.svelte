@@ -283,7 +283,7 @@
 				<ul class="players">
 					{#each room.players as p (p.id)}
 						<li>
-							<AvatarBadge avatar={p.avatar} />
+							<AvatarBadge avatar={p.avatar} dim={!p.connected} />
 							<span class="name">{p.name}</span>
 							<span class="role">
 								{[p.id === room.hostId ? t('host') : '', p.id === room.you ? t('you') : '']

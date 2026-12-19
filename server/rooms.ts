@@ -59,6 +59,8 @@ interface Player {
 	solved: number;
 	solvedTimeMs: number;
 	bestTimeMs: number | null;
+	/** Removes the player if they don't come back after a dropped connection. */
+	dropTimer: ReturnType<typeof setTimeout> | null;
 }
 
 interface Room {
@@ -88,6 +90,11 @@ const MAX_ROOMS: number = 5000;
 const MAX_CONNECTIONS_PER_IP: number = 20;
 const CODE_ALPHABET: string = 'ABCDEFGHJKLMNPQRSTUVWXYZ'; // no I or O, they look like 1 and 0
 const EMPTY_ROOM_TTL: number = 10 * 60 * 1000;
+/**
+ * How long a dropped connection keeps its seat, e.g. while a phone switches apps or locks.
+ * Explicit leaving (the Leave button, closing the room page) still takes effect at once.
+ */
+const RECONNECT_GRACE: number = 5 * 60 * 1000;
 
 // Scoring: 100 points for every guess left over, plus a speed bonus that starts at 300 and loses
 // one point a second, so a quick solve is worth up to half a guess more.
@@ -231,11 +238,14 @@ function startRound(room: Room): void {
 	}
 }
 
+/** Connected, or briefly disconnected and still within RECONNECT_GRACE. */
+function isPresent(p: Player): boolean {
+	return p.socketId !== null || p.dropTimer !== null;
+}
+
 function maybeEndRound(room: Room): void {
 	if (room.phase !== 'playing') return;
-	const active: Player[] = [...room.players.values()].filter(
-		(p: Player): boolean => p.socketId !== null
-	);
+	const active: Player[] = [...room.players.values()].filter(isPresent);
 	if (active.length > 0 && active.every((p: Player): boolean => p.status !== 'playing')) {
 		room.phase = room.round >= room.settings.rounds ? 'finished' : 'roundEnd';
 	}
@@ -247,7 +257,8 @@ function findById(room: Room, id: string): Player | undefined {
 }
 
 function reassignHost(room: Room): void {
-	if (findById(room, room.hostId)?.socketId) return;
+	const host: Player | undefined = findById(room, room.hostId);
+	if (host && isPresent(host)) return;
 	const next: Player | undefined = [...room.players.values()].find(
 		(p: Player): boolean => p.socketId !== null
 	);
@@ -275,7 +286,7 @@ function resetStats(p: Player): void {
 }
 
 function dropDisconnected(room: Room): void {
-	for (const [token, p] of room.players) if (!p.socketId) room.players.delete(token);
+	for (const [token, p] of room.players) if (!isPresent(p)) room.players.delete(token);
 }
 
 /** Socket.IO passes whatever the client sent as the last argument, so check it is a function. */
@@ -363,11 +374,14 @@ export function attachGame(io: GameServer): void {
 					roundTimeMs: null,
 					solved: 0,
 					solvedTimeMs: 0,
-					bestTimeMs: null
+					bestTimeMs: null,
+					dropTimer: null
 				};
 				room.players.set(token, player);
 			} else {
 				player = existing;
+				if (player.dropTimer) clearTimeout(player.dropTimer);
+				player.dropTimer = null;
 				// Same player in a second tab: the newest tab wins.
 				if (player.socketId && player.socketId !== socket.id) {
 					io.sockets.sockets.get(player.socketId)?.disconnect(true);
@@ -385,19 +399,44 @@ export function attachGame(io: GameServer): void {
 			return null;
 		}
 
-		function leave(): void {
+		/**
+		 * Takes this connection out of its room. `dropped` means the connection was lost rather
+		 * than closed on purpose: the player then keeps their seat (and host role) for
+		 * RECONNECT_GRACE, so switching apps on a phone doesn't throw anyone out.
+		 */
+		function leave(dropped: boolean = false): void {
 			if (!current) return;
 			const { room, player }: Membership = current;
 			current = null;
 			socket.leave(room.code);
-			if (player.socketId === socket.id) player.socketId = null;
+			if (player.socketId !== socket.id) return;
+			player.socketId = null;
+			if (player.dropTimer) clearTimeout(player.dropTimer);
+			player.dropTimer = null;
+			if (dropped) {
+				scheduleCleanup(room);
+				broadcast(io, room);
+				player.dropTimer = setTimeout((): void => {
+					player.dropTimer = null;
+					if (player.socketId || rooms.get(room.code) !== room) return;
+					removeAbsent(room, player);
+				}, RECONNECT_GRACE);
+				return;
+			}
+			removeAbsent(room, player);
+		}
+
+		/** Drops a player who is gone for good from the lobby, hands on the host role, tidies up. */
+		function removeAbsent(room: Room, player: Player): void {
 			// Players who never got past the lobby simply disappear from it.
-			if (room.phase === 'lobby' && !player.socketId) room.players.delete(player.token);
+			if (room.phase === 'lobby') room.players.delete(player.token);
 			reassignHost(room);
 			maybeEndRound(room);
 			scheduleCleanup(room);
-			if (room.players.size === 0) rooms.delete(room.code);
-			else broadcast(io, room);
+			if (room.players.size === 0) {
+				if (room.cleanup) clearTimeout(room.cleanup);
+				rooms.delete(room.code);
+			} else broadcast(io, room);
 		}
 
 		/** Returns the room and player if the sender is the host, and logs attempts by anyone else. */
@@ -463,7 +502,7 @@ export function attachGame(io: GameServer): void {
 		socket.on('room:leave', (): void => leave());
 		socket.on('disconnect', (): void => {
 			connections.remove(ip);
-			leave();
+			leave(true);
 		});
 
 		socket.on('room:settings', (data: unknown, ack?: unknown): void => {
