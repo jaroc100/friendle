@@ -3,20 +3,30 @@
 	import { resolve } from '$app/paths';
 	import AvatarPicker from '#lib/components/AvatarPicker.svelte';
 	import { profile, saveProfile } from '#lib/profile.svelte.ts';
+	import { shake } from '#lib/shake.ts';
 	import { request } from '#lib/socket.ts';
 	import type { Ack } from '#lib/types.ts';
 
 	let code: string = $state('');
+	let nameError: string = $state('');
+	let codeError: string = $state('');
 	let error: string = $state('');
 	let busy: boolean = $state(false);
+	let nameInput: HTMLInputElement | undefined = $state<HTMLInputElement | undefined>();
+	let codeInput: HTMLInputElement | undefined = $state<HTMLInputElement | undefined>();
 
-	const nameOk: boolean = $derived(profile.name.trim().length > 0);
+	/** Marks the name field as invalid, shakes it and moves focus there. Returns false if empty. */
+	function checkName(): boolean {
+		if (profile.name.trim()) return true;
+		nameError = 'Enter a name so your friends know who you are.';
+		shake(nameInput);
+		nameInput?.focus();
+		return false;
+	}
 
 	async function create(): Promise<void> {
-		if (!nameOk) {
-			error = 'Pick a name first.';
-			return;
-		}
+		error = '';
+		if (!checkName()) return;
 		busy = true;
 		saveProfile();
 		const res: Ack<{ code: string }> = await request<{ code: string }>('room:create', {
@@ -29,13 +39,13 @@
 
 	function join(e: SubmitEvent): void {
 		e.preventDefault();
-		if (!nameOk) {
-			error = 'Pick a name first.';
-			return;
-		}
+		error = '';
+		if (!checkName()) return;
 		const c: string = code.trim().toUpperCase();
-		if (c.length !== 4) {
-			error = 'Room codes have 4 letters.';
+		if (!/^[A-Z]{4}$/.test(c)) {
+			codeError = c ? 'Room codes have 4 letters.' : 'Enter the 4-letter room code.';
+			shake(codeInput);
+			codeInput?.focus();
 			return;
 		}
 		saveProfile();
@@ -57,8 +67,15 @@
 			maxlength="20"
 			autocomplete="nickname"
 			placeholder="e.g. Sam"
+			aria-invalid={nameError ? 'true' : undefined}
+			aria-describedby={nameError ? 'name-error' : undefined}
+			bind:this={nameInput}
 			bind:value={profile.name}
+			oninput={(): void => {
+				nameError = '';
+			}}
 		/>
+		{#if nameError}<p class="error" id="name-error">{nameError}</p>{/if}
 		<div class="spacer"></div>
 		<AvatarPicker bind:avatar={profile.avatar} />
 	</section>
@@ -74,10 +91,17 @@
 				placeholder="CODE"
 				autocapitalize="characters"
 				autocomplete="off"
+				aria-invalid={codeError ? 'true' : undefined}
+				aria-describedby={codeError ? 'code-error' : undefined}
+				bind:this={codeInput}
 				bind:value={code}
+				oninput={(): void => {
+					codeError = '';
+				}}
 			/>
 			<button class="btn" type="submit">Join</button>
 		</form>
+		{#if codeError}<p class="error code-error" id="code-error">{codeError}</p>{/if}
 	</section>
 	{#if error}<p class="error" role="alert">{error}</p>{/if}
 </main>
@@ -114,6 +138,10 @@
 		display: flex;
 		gap: 0.5rem;
 	}
+	.code-error {
+		grid-column: 2;
+		margin: 0;
+	}
 	.code {
 		text-transform: uppercase;
 		letter-spacing: 0.2em;
@@ -126,6 +154,9 @@
 	@media (max-width: 420px) {
 		.actions {
 			grid-template-columns: 1fr;
+		}
+		.code-error {
+			grid-column: 1;
 		}
 	}
 </style>

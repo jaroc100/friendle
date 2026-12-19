@@ -9,6 +9,7 @@
 	import Keyboard from '#lib/components/Keyboard.svelte';
 	import MiniBoard from '#lib/components/MiniBoard.svelte';
 	import { profile, saveProfile } from '#lib/profile.svelte.ts';
+	import { shake as shakeEl } from '#lib/shake.ts';
 	import { getSocket, request } from '#lib/socket.ts';
 	import type { Ack, PlayerStatus, PublicPlayer, RoomState } from '#lib/types.ts';
 	import type { Socket } from 'socket.io-client';
@@ -22,6 +23,10 @@
 	let toast: string = $state('');
 	let shake: boolean = $state(false);
 	let copied: boolean = $state(false);
+	let copyFailed: boolean = $state(false);
+	let nameError: string = $state('');
+	let nameInput: HTMLInputElement | undefined = $state<HTMLInputElement | undefined>();
+	let hostError: string = $state('');
 
 	const me: PublicPlayer | undefined = $derived(
 		room?.players.find((p: PublicPlayer): boolean => p.id === room?.you)
@@ -69,7 +74,12 @@
 
 	function saveAndJoin(e: SubmitEvent): void {
 		e.preventDefault();
-		if (!profile.name.trim()) return;
+		if (!profile.name.trim()) {
+			nameError = 'Enter a name so your friends know who you are.';
+			shakeEl(nameInput);
+			nameInput?.focus();
+			return;
+		}
 		saveProfile();
 		needsProfile = false;
 		join();
@@ -109,23 +119,30 @@
 		onkey(e.key.length === 1 ? e.key.toLowerCase() : e.key);
 	}
 
-	/** Fires a host action; the new room state arrives through the socket. */
-	function send(
+	/** Fires a host action; the new room state arrives through the socket. Errors are shown. */
+	async function send(
 		event: 'room:settings' | 'game:start' | 'game:next' | 'game:lobby',
 		data?: unknown
-	): void {
-		void request(event, data);
+	): Promise<void> {
+		hostError = '';
+		const res: Ack = await request(event, data);
+		if (!res.ok) hostError = res.error;
 	}
 
 	function changeRounds(delta: number): void {
-		if (room) send('room:settings', { rounds: room.settings.rounds + delta });
+		if (room) void send('room:settings', { rounds: room.settings.rounds + delta });
 	}
 
 	async function copyLink(): Promise<void> {
-		await navigator.clipboard.writeText(location.href);
-		copied = true;
+		try {
+			await navigator.clipboard.writeText(location.href);
+			copied = true;
+		} catch {
+			copyFailed = true;
+		}
 		setTimeout((): void => {
 			copied = false;
+			copyFailed = false;
 		}, 1500);
 	}
 
@@ -147,7 +164,9 @@
 		<button class="room-code" onclick={copyLink} title="Copy invite link">
 			<span class="label">Room</span>
 			<span class="display">{code}</span>
-			<span class="hint">{copied ? 'Link copied' : 'Copy link'}</span>
+			<span class="hint">
+				{copied ? 'Link copied' : copyFailed ? "Couldn't copy" : 'Copy link'}
+			</span>
 		</button>
 	</header>
 
@@ -159,13 +178,20 @@
 				id="name"
 				class="field"
 				maxlength="20"
+				aria-invalid={nameError ? 'true' : undefined}
+				aria-describedby={nameError ? 'name-error' : undefined}
+				bind:this={nameInput}
 				bind:value={profile.name}
+				oninput={(): void => {
+					nameError = '';
+				}}
 				autocomplete="nickname"
 			/>
+			{#if nameError}<p class="error" id="name-error">{nameError}</p>{/if}
 			<div style="height: 1rem"></div>
 			<AvatarPicker bind:avatar={profile.avatar} />
 			<div style="height: 1rem"></div>
-			<button class="btn primary" type="submit" disabled={!profile.name.trim()}>Join Room</button>
+			<button class="btn primary" type="submit">Join Room</button>
 		</form>
 	{:else if joinError}
 		<div class="card narrow">
@@ -230,19 +256,20 @@
 							role="radio"
 							aria-checked={room.settings.language === value}
 							disabled={!isHost}
-							onclick={(): void => send('room:settings', { language: value })}
+							onclick={(): void => void send('room:settings', { language: value })}
 						>
 							{text}
 						</button>
 					{/each}
 				</div>
 				{#if isHost}
-					<button class="btn primary full" onclick={(): void => send('game:start')}>
+					<button class="btn primary full" onclick={(): void => void send('game:start')}>
 						Start Game
 					</button>
 				{:else}
 					<p class="muted">Waiting for the host to start.</p>
 				{/if}
+				{#if hostError}<p class="error" role="alert">{hostError}</p>{/if}
 			</div>
 		</section>
 	{:else}
@@ -288,10 +315,10 @@
 							</ol>
 							{#if isHost}
 								<div class="row-btns">
-									<button class="btn" onclick={(): void => send('game:lobby')}>
+									<button class="btn" onclick={(): void => void send('game:lobby')}>
 										Back to Lobby
 									</button>
-									<button class="btn primary" onclick={(): void => send('game:start')}>
+									<button class="btn primary" onclick={(): void => void send('game:start')}>
 										Play Again
 									</button>
 								</div>
@@ -299,12 +326,13 @@
 								<p class="muted">Waiting for the host.</p>
 							{/if}
 						{:else if isHost}
-							<button class="btn primary full" onclick={(): void => send('game:next')}>
+							<button class="btn primary full" onclick={(): void => void send('game:next')}>
 								Next Round
 							</button>
 						{:else}
 							<p class="muted">Waiting for the host to start the next round.</p>
 						{/if}
+						{#if hostError}<p class="error" role="alert">{hostError}</p>{/if}
 					</div>
 				{/if}
 			</div>
