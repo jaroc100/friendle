@@ -30,8 +30,14 @@ services:
       DOMAIN: ${DOMAIN:?Set DOMAIN in .env}
     volumes:
       - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      # Site-Blöcke anderer Seiten auf diesem Server, siehe Ende des Caddyfile.
+      - /opt/caddy-sites:/etc/caddy/sites:ro
       - caddy_data:/data
       - caddy_config:/config
+    networks:
+      - default
+      # Gemeinsames Netz, über das Caddy die Container der anderen Seiten erreicht.
+      - web
     cap_drop:
       - ALL
     cap_add:
@@ -44,3 +50,7 @@ services:
 volumes:
   caddy_data:
   caddy_config:
+
+networks:
+  web:
+    external: true

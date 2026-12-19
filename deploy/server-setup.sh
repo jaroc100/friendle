@@ -74,10 +74,11 @@ fi
 # Automatische Sicherheitsupdates.
 dpkg-reconfigure -f noninteractive unattended-upgrades
 
-mkdir -p /opt/friendle
+mkdir -p /opt/friendle /opt/caddy-sites
+docker network inspect web >/dev/null 2>&1 || docker network create web
 # Mit sudo gestartet: dieser Benutzer darf danach ohne root deployen.
 if [ -n "${SUDO_USER:-}" ] && [ "$SUDO_USER" != root ]; then
-	chown "$SUDO_USER": /opt/friendle
+	chown "$SUDO_USER": /opt/friendle /opt/caddy-sites
 	usermod -aG docker "$SUDO_USER"
 fi
 echo

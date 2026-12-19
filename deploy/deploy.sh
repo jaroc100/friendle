@@ -39,6 +39,12 @@ ssh "$TARGET" "test -s $REMOTE_DIR/.env" || {
 }
 
 echo "→ Baue und starte Container"
+# Gemeinsames Netz und Ordner für weitere Seiten hinter demselben Caddy (z. B. weihnachten).
+ssh "$TARGET" "docker network inspect web >/dev/null 2>&1 || docker network create web"
+ssh "$TARGET" "test -d /opt/caddy-sites" || {
+	echo "/opt/caddy-sites fehlt. Einmalig: ssh -t $TARGET 'sudo mkdir -p /opt/caddy-sites && sudo chown \$USER: /opt/caddy-sites'" >&2
+	exit 1
+}
 ssh "$TARGET" "cd $REMOTE_DIR && docker compose up -d --build --remove-orphans && docker image prune -f >/dev/null"
 
 DOMAIN_SET=$(ssh "$TARGET" "grep '^DOMAIN=' $REMOTE_DIR/.env | cut -d= -f2")

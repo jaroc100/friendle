@@ -39,3 +39,7 @@
 		format json
 	}
 }
+
+# Weitere Seiten auf diesem Server (z. B. ~/WebstormProjects/weihnachten) legen hier je einen
+# eigenen Site-Block ab. Ist der Ordner leer, passiert nichts.
+import /etc/caddy/sites/*.caddy
