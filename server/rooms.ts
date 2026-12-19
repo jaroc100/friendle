@@ -1,7 +1,15 @@
 import { randomBytes } from 'node:crypto';
 import type { IncomingMessage } from 'node:http';
 import type { ExtendedError, Server, Socket } from 'socket.io';
-import { COLORS, EMOJIS } from '#lib/avatars.ts';
+import {
+	AVATAR_STYLES,
+	COLORS,
+	isAvatarColor,
+	isAvatarSeed,
+	isAvatarStyle,
+	pick,
+	randomSeed
+} from '#lib/avatars.ts';
 import type {
 	Avatar,
 	ClientToServerEvents,
@@ -119,12 +127,15 @@ function cleanName(v: unknown): string {
 	);
 }
 
+/** Accepts only known styles and colors and a plain seed; anything else becomes a random avatar. */
 function cleanAvatar(v: unknown): Avatar {
-	const emoji: unknown = field(v, 'emoji');
+	const style: unknown = field(v, 'style');
+	const seed: unknown = field(v, 'seed');
 	const color: unknown = field(v, 'color');
 	return {
-		emoji: typeof emoji === 'string' && EMOJIS.includes(emoji) ? emoji : EMOJIS[0],
-		color: typeof color === 'string' && COLORS.includes(color) ? color : COLORS[0]
+		style: isAvatarStyle(style) ? style : pick(AVATAR_STYLES),
+		seed: isAvatarSeed(seed) ? seed : randomSeed(),
+		color: isAvatarColor(color) ? color : pick(COLORS)
 	};
 }
 

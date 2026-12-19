@@ -1,3 +1,5 @@
+import type { AvatarStyle } from './avatars.ts';
+
 // Shapes shared by the Socket.IO server (server/rooms.ts) and the client.
 
 export type Language = 'en' | 'de';
@@ -6,7 +8,11 @@ export type Phase = 'lobby' | 'playing' | 'roundEnd' | 'finished';
 export type PlayerStatus = 'playing' | 'solved' | 'failed';
 
 export interface Avatar {
-	emoji: string;
+	/** DiceBear style, one of AVATAR_STYLES. */
+	style: AvatarStyle;
+	/** Random seed that, with the style, decides the drawing. */
+	seed: string;
+	/** Background color, one of COLORS. */
 	color: string;
 }
 

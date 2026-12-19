@@ -1,34 +1,50 @@
 <script lang="ts">
-	import { COLORS, EMOJIS } from '#lib/profile.svelte.ts';
+	import { AVATAR_STYLES, COLORS, STYLE_LABELS, randomSeed } from '#lib/avatars.ts';
+	import type { AvatarStyle } from '#lib/avatars.ts';
 	import type { Avatar } from '#lib/types.ts';
 	import AvatarBadge from './AvatarBadge.svelte';
 
 	let { avatar = $bindable() }: { avatar: Avatar } = $props();
+
+	function shuffle(): void {
+		avatar = { ...avatar, seed: randomSeed() };
+	}
+
+	function setStyle(style: AvatarStyle): void {
+		avatar = { ...avatar, style };
+	}
+
+	function setColor(color: string): void {
+		avatar = { ...avatar, color };
+	}
 </script>
 
 <div class="picker">
-	<AvatarBadge {avatar} size={88} />
+	<div class="preview">
+		<AvatarBadge {avatar} size={112} />
+		<button type="button" class="btn shuffle" onclick={shuffle}>
+			<span aria-hidden="true">🎲</span> Shuffle
+		</button>
+	</div>
 	<div class="choices">
 		<fieldset>
-			<legend class="label">Avatar</legend>
-			<div class="grid emojis">
-				{#each EMOJIS as emoji (emoji)}
+			<legend class="label">Style</legend>
+			<div class="grid styles">
+				{#each AVATAR_STYLES as style (style)}
 					<button
 						type="button"
-						class="choice"
-						aria-pressed={avatar.emoji === emoji}
-						aria-label={emoji}
-						onclick={(): void => {
-							avatar = { ...avatar, emoji };
-						}}
+						class="style"
+						aria-pressed={avatar.style === style}
+						onclick={(): void => setStyle(style)}
 					>
-						{emoji}
+						<AvatarBadge avatar={{ ...avatar, style }} size={44} />
+						<span>{STYLE_LABELS[style]}</span>
 					</button>
 				{/each}
 			</div>
 		</fieldset>
 		<fieldset>
-			<legend class="label">Color</legend>
+			<legend class="label">Background</legend>
 			<div class="grid colors">
 				{#each COLORS as color (color)}
 					<button
@@ -36,10 +52,8 @@
 						class="swatch"
 						style="--c: {color}"
 						aria-pressed={avatar.color === color}
-						aria-label="Color {color}"
-						onclick={(): void => {
-							avatar = { ...avatar, color };
-						}}
+						aria-label="Background {color}"
+						onclick={(): void => setColor(color)}
 					></button>
 				{/each}
 			</div>
@@ -53,10 +67,21 @@
 		gap: 1.25rem;
 		align-items: flex-start;
 	}
+	.preview {
+		display: grid;
+		justify-items: center;
+		gap: 0.75rem;
+	}
+	.shuffle {
+		min-height: 40px;
+		padding: 0 1rem;
+		font-size: 0.9rem;
+	}
 	.choices {
 		flex: 1;
 		display: grid;
-		gap: 0.75rem;
+		gap: 0.9rem;
+		min-width: 0;
 	}
 	fieldset {
 		border: 0;
@@ -66,20 +91,25 @@
 	.grid {
 		display: flex;
 		flex-wrap: wrap;
-		gap: 0.35rem;
+		gap: 0.4rem;
 	}
-	.choice {
-		width: 44px;
-		height: 44px;
-		border-radius: 12px;
+	.style {
+		display: grid;
+		justify-items: center;
+		gap: 0.2rem;
+		padding: 0.35rem 0.35rem 0.25rem;
+		border-radius: 14px;
 		border: 1px solid transparent;
 		background: var(--surface-2);
-		font-size: 1.35rem;
+		font-size: 0.72rem;
+		font-weight: 600;
+		color: var(--ink-2);
 		cursor: pointer;
 	}
-	.choice[aria-pressed='true'] {
+	.style[aria-pressed='true'] {
 		border-color: var(--accent);
 		box-shadow: inset 0 0 0 1px var(--accent);
+		color: var(--ink);
 	}
 	.swatch {
 		width: 32px;

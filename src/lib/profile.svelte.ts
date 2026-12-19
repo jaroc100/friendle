@@ -1,7 +1,13 @@
-import { COLORS, EMOJIS } from './avatars.ts';
+import {
+	AVATAR_STYLES,
+	COLORS,
+	isAvatarColor,
+	isAvatarSeed,
+	isAvatarStyle,
+	pick,
+	randomSeed
+} from './avatars.ts';
 import type { Avatar } from './types.ts';
-
-export { COLORS, EMOJIS };
 
 const browser: boolean = typeof window !== 'undefined';
 const KEY: string = 'friendle:profile';
@@ -11,8 +17,6 @@ export interface Profile {
 	name: string;
 	avatar: Avatar;
 }
-
-const pick = <T>(list: readonly T[]): T => list[Math.floor(Math.random() * list.length)];
 
 /** Reads a saved profile. localStorage can hold anything, so every field is checked. */
 function parseSaved(raw: string | null): Partial<Profile> {
@@ -30,8 +34,9 @@ function parseSaved(raw: string | null): Partial<Profile> {
 	const avatar: unknown = saved.avatar;
 	if (typeof avatar === 'object' && avatar !== null) {
 		const a: Record<string, unknown> = avatar as Record<string, unknown>;
-		if (typeof a.emoji === 'string' && typeof a.color === 'string') {
-			out.avatar = { emoji: a.emoji, color: a.color };
+		// Profiles saved before the DiceBear avatars only had an emoji; they get a new random avatar.
+		if (isAvatarStyle(a.style) && isAvatarSeed(a.seed) && isAvatarColor(a.color)) {
+			out.avatar = { style: a.style, seed: a.seed, color: a.color };
 		}
 	}
 	return out;
@@ -41,7 +46,9 @@ function load(): Profile {
 	const fallback: Profile = {
 		playerId: browser ? crypto.randomUUID() : '',
 		name: '',
-		avatar: { emoji: pick(EMOJIS), color: pick(COLORS) }
+		avatar: browser
+			? { style: pick(AVATAR_STYLES), seed: randomSeed(), color: pick(COLORS) }
+			: { style: AVATAR_STYLES[0], seed: 'friendle', color: COLORS[0] }
 	};
 	if (!browser) return fallback;
 	const saved: Partial<Profile> = parseSaved(localStorage.getItem(KEY));
