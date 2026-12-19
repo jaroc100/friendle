@@ -60,7 +60,6 @@
 <main>
 	<header>
 		<h1 class="logo">Friend<span>le</span></h1>
-		<p>{t('tagline')}</p>
 	</header>
 
 	<section class="card">
@@ -128,10 +127,6 @@
 	}
 	.logo span {
 		color: var(--accent);
-	}
-	header p {
-		color: var(--ink-2);
-		margin: 0.85rem 0 0;
 	}
 	.spacer {
 		height: 2.125rem;

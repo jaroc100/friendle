@@ -276,9 +276,6 @@
 						</li>
 					{/each}
 				</ul>
-				{#if room.players.length < 2}
-					<p class="muted">{t('shareCode')}</p>
-				{/if}
 			</div>
 
 			<div class="card">

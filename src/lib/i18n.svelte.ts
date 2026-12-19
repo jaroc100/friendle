@@ -5,7 +5,6 @@ const browser: boolean = typeof window !== 'undefined';
 const KEY: string = 'friendle:lang';
 
 const EN = {
-	tagline: 'Guess the same word as your friends, and watch their boards fill up live.',
 	yourName: 'Your name',
 	namePlaceholder: 'e.g. Sam',
 	nameMissing: 'Enter a name so your friends know who you are.',
@@ -37,7 +36,6 @@ const EN = {
 	players: 'Players',
 	host: 'Host',
 	you: 'You',
-	shareCode: 'Share the room code so friends can join.',
 	gameSettings: 'Game Settings',
 	rounds: 'Rounds',
 	fewerRounds: 'Fewer rounds',
@@ -127,7 +125,6 @@ const EN = {
 export type MessageKey = keyof typeof EN;
 
 const DE: Readonly<Record<MessageKey, string>> = {
-	tagline: 'Errate dasselbe Wort wie deine Freunde und sieh live zu, wie sich ihre Felder füllen.',
 	yourName: 'Dein Name',
 	namePlaceholder: 'z. B. Sam',
 	nameMissing: 'Gib einen Namen ein, damit deine Freunde wissen, wer du bist.',
@@ -159,7 +156,6 @@ const DE: Readonly<Record<MessageKey, string>> = {
 	players: 'Spieler',
 	host: 'Host',
 	you: 'Du',
-	shareCode: 'Teile den Raumcode, damit deine Freunde beitreten können.',
 	gameSettings: 'Spieleinstellungen',
 	rounds: 'Runden',
 	fewerRounds: 'Weniger Runden',
