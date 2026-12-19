@@ -22,7 +22,8 @@ import type {
 	PublicPlayer,
 	RoomState,
 	ServerToClientEvents,
-	Settings
+	Settings,
+	WordInfo
 } from '#lib/types.ts';
 import {
 	clientIp,
@@ -32,12 +33,14 @@ import {
 	type ConnectionCounter,
 	type Limiter
 } from './security.ts';
+import { define } from './definitions.ts';
 import { isLanguage, isValidGuess, pickWords, score } from './words.ts';
 
 export type GameServer = Server<ClientToServerEvents, ServerToClientEvents>;
 type GameSocket = Socket<ClientToServerEvents, ServerToClientEvents>;
 
-type AckResult = { ok: true; code?: string } | { ok: false; error: ErrorCode };
+type AckResult =
+	{ ok: true; code?: string; info?: WordInfo | null } | { ok: false; error: ErrorCode };
 type Reply = (res: AckResult) => void;
 
 interface Player {
@@ -52,6 +55,10 @@ interface Player {
 	guesses: OwnGuess[];
 	status: PlayerStatus;
 	roundPoints: number;
+	roundTimeMs: number | null;
+	solved: number;
+	solvedTimeMs: number;
+	bestTimeMs: number | null;
 }
 
 interface Room {
@@ -61,6 +68,8 @@ interface Room {
 	settings: Settings;
 	phase: Phase;
 	round: number;
+	/** Date.now() when the current round started. */
+	roundStartedAt: number;
 	words: string[];
 	/** Keyed by secret token. */
 	players: Map<string, Player>;
@@ -79,6 +88,18 @@ const MAX_ROOMS: number = 5000;
 const MAX_CONNECTIONS_PER_IP: number = 20;
 const CODE_ALPHABET: string = 'ABCDEFGHJKLMNPQRSTUVWXYZ'; // no I or O, they look like 1 and 0
 const EMPTY_ROOM_TTL: number = 10 * 60 * 1000;
+
+// Scoring: 100 points for every guess left over, plus a speed bonus that starts at 300 and loses
+// one point a second, so a quick solve is worth up to half a guess more.
+const POINTS_PER_GUESS: number = 100;
+const MAX_TIME_BONUS: number = 300;
+
+/** Points for a solved round. Failing a round scores nothing. */
+export function roundScore(guessesUsed: number, timeMs: number): number {
+	const guessPoints: number = (MAX_GUESSES + 1 - guessesUsed) * POINTS_PER_GUESS;
+	const timeBonus: number = Math.max(0, MAX_TIME_BONUS - Math.floor(timeMs / 1000));
+	return guessPoints + timeBonus;
+}
 
 const rooms: Map<string, Room> = new Map();
 
@@ -161,12 +182,22 @@ function toPublic(p: Player): PublicPlayer {
 		score: p.score,
 		rows: p.guesses.map((g: OwnGuess): Mark[] => g.marks),
 		status: p.status,
-		roundPoints: p.roundPoints
+		roundPoints: p.roundPoints,
+		roundTimeMs: p.roundTimeMs,
+		solved: p.solved,
+		solvedTimeMs: p.solvedTimeMs,
+		bestTimeMs: p.bestTimeMs
 	};
 }
 
+/** A player who finished their own board may see the answer; someone sitting the round out may not. */
+function canSeeAnswer(room: Room, me: Player): boolean {
+	if (room.round === 0) return false;
+	if (room.phase === 'roundEnd' || room.phase === 'finished') return true;
+	return room.phase === 'playing' && me.status !== 'playing' && me.guesses.length > 0;
+}
+
 function snapshot(room: Room, me: Player): RoomState {
-	const over: boolean = room.phase === 'roundEnd' || room.phase === 'finished';
 	return {
 		code: room.code,
 		you: me.id,
@@ -177,7 +208,8 @@ function snapshot(room: Room, me: Player): RoomState {
 		maxGuesses: MAX_GUESSES,
 		players: [...room.players.values()].map(toPublic),
 		guesses: me.guesses,
-		answer: over && room.round > 0 ? room.words[room.round - 1] : null
+		answer: canSeeAnswer(room, me) ? room.words[room.round - 1] : null,
+		elapsedMs: room.phase === 'lobby' ? 0 : Date.now() - room.roundStartedAt
 	};
 }
 
@@ -190,10 +222,12 @@ function broadcast(io: GameServer, room: Room): void {
 function startRound(room: Room): void {
 	room.round += 1;
 	room.phase = 'playing';
+	room.roundStartedAt = Date.now();
 	for (const p of room.players.values()) {
 		p.guesses = [];
 		p.status = 'playing';
 		p.roundPoints = 0;
+		p.roundTimeMs = null;
 	}
 }
 
@@ -231,6 +265,13 @@ function scheduleCleanup(room: Room): void {
 			rooms.delete(room.code);
 		}, EMPTY_ROOM_TTL);
 	}
+}
+
+function resetStats(p: Player): void {
+	p.score = 0;
+	p.solved = 0;
+	p.solvedTimeMs = 0;
+	p.bestTimeMs = null;
 }
 
 function dropDisconnected(room: Room): void {
@@ -318,7 +359,11 @@ export function attachGame(io: GameServer): void {
 					guesses: [],
 					// People who join mid-round sit it out and play from the next round.
 					status: room.phase === 'playing' ? 'failed' : 'playing',
-					roundPoints: 0
+					roundPoints: 0,
+					roundTimeMs: null,
+					solved: 0,
+					solvedTimeMs: 0,
+					bestTimeMs: null
 				};
 				room.players.set(token, player);
 			} else {
@@ -384,6 +429,7 @@ export function attachGame(io: GameServer): void {
 				settings: { rounds: 3, language },
 				phase: 'lobby',
 				round: 0,
+				roundStartedAt: 0,
 				words: [],
 				players: new Map(),
 				cleanup: null
@@ -453,7 +499,7 @@ export function attachGame(io: GameServer): void {
 			room.words = pickWords(room.settings.language, room.settings.rounds);
 			room.round = 0;
 			dropDisconnected(room);
-			for (const p of room.players.values()) p.score = 0;
+			for (const p of room.players.values()) resetStats(p);
 			startRound(room);
 			broadcast(io, room);
 			done({ ok: true });
@@ -483,10 +529,11 @@ export function attachGame(io: GameServer): void {
 			room.round = 0;
 			dropDisconnected(room);
 			for (const p of room.players.values()) {
-				p.score = 0;
+				resetStats(p);
 				p.guesses = [];
 				p.status = 'playing';
 				p.roundPoints = 0;
+				p.roundTimeMs = null;
 			}
 			broadcast(io, room);
 			done({ ok: true });
@@ -516,16 +563,45 @@ export function attachGame(io: GameServer): void {
 			const answer: string = room.words[room.round - 1];
 			const marks: Mark[] = score(word, answer);
 			player.guesses.push({ word, marks });
+			const timeMs: number = Date.now() - room.roundStartedAt;
 			if (word === answer) {
 				player.status = 'solved';
-				player.roundPoints = MAX_GUESSES + 1 - player.guesses.length;
+				player.roundTimeMs = timeMs;
+				player.roundPoints = roundScore(player.guesses.length, timeMs);
 				player.score += player.roundPoints;
+				player.solved += 1;
+				player.solvedTimeMs += timeMs;
+				player.bestTimeMs = Math.min(player.bestTimeMs ?? timeMs, timeMs);
 			} else if (player.guesses.length >= MAX_GUESSES) {
 				player.status = 'failed';
+				player.roundTimeMs = timeMs;
 			}
 			maybeEndRound(room);
 			broadcast(io, room);
 			done({ ok: true });
+		});
+
+		// Definition and example sentence of the current answer, once this player may see it.
+		socket.on('word:define', (_data: unknown, ack?: unknown): void => {
+			const done: Reply = reply(ack);
+			if (!current) {
+				done({ ok: false, error: 'joinFirst' });
+				return;
+			}
+			const { room, player }: Membership = current;
+			if (!canSeeAnswer(room, player)) {
+				done({ ok: false, error: 'notNow' });
+				return;
+			}
+			const lang: Language = room.settings.language;
+			const answer: string = room.words[room.round - 1];
+			define(lang, answer).then(
+				(info: WordInfo | null): void => done({ ok: true, info }),
+				(err: unknown): void => {
+					console.error('definition lookup failed', lang, answer, err);
+					done({ ok: false, error: 'lookupFailed' });
+				}
+			);
 		});
 	});
 }

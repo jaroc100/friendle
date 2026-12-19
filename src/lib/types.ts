@@ -32,6 +32,14 @@ export interface PublicPlayer {
 	status: PlayerStatus;
 	/** Points earned in the current or last finished round. */
 	roundPoints: number;
+	/** How long the player took this round, in ms, once they solved it or ran out of guesses. */
+	roundTimeMs: number | null;
+	/** Rounds solved in this game. */
+	solved: number;
+	/** Total time of the solved rounds, in ms, for the average on the leaderboard. */
+	solvedTimeMs: number;
+	/** Fastest solved round in this game, in ms. */
+	bestTimeMs: number | null;
 }
 
 export interface OwnGuess {
@@ -50,9 +58,25 @@ export interface RoomState {
 	players: PublicPlayer[];
 	/** The current player's own guesses for this round, with letters. */
 	guesses: OwnGuess[];
-	/** Only sent once a round is over. */
+	/** Sent once the round is over, or to a player who has finished their own board. */
 	answer: string | null;
 	maxGuesses: number;
+	/** Time since the round started, in ms, when this state was sent. Drives the stopwatch. */
+	elapsedMs: number;
+}
+
+/** One meaning of a word, from a dictionary. Plain text, never HTML. */
+export interface WordSense {
+	partOfSpeech: string | null;
+	definition: string;
+	example: string | null;
+}
+
+export interface WordInfo {
+	word: string;
+	senses: WordSense[];
+	/** Page the text comes from, for attribution (Wiktionary, CC BY-SA). */
+	sourceUrl: string;
 }
 
 /** Why a request failed. The client turns each code into a message in the page's language. */
@@ -71,6 +95,7 @@ export type ErrorCode =
 	| 'roundDone'
 	| 'tooShort'
 	| 'notInList'
+	| 'lookupFailed'
 	| 'timeout';
 
 export type Ack<T = object> = ({ ok: true } & T) | { ok: false; error: ErrorCode };
@@ -91,6 +116,7 @@ export interface ClientToServerEvents {
 	'game:next': (data: unknown, ack?: AckFn) => void;
 	'game:lobby': (data: unknown, ack?: AckFn) => void;
 	'game:guess': (data: unknown, ack?: AckFn) => void;
+	'word:define': (data: unknown, ack?: AckFn<{ info: WordInfo | null }>) => void;
 }
 
 /** Events the server sends. */

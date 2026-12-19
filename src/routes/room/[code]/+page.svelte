@@ -7,6 +7,9 @@
 	import AvatarPicker from '#lib/components/AvatarPicker.svelte';
 	import Board from '#lib/components/Board.svelte';
 	import Keyboard from '#lib/components/Keyboard.svelte';
+	import FinalLeaderboard from '#lib/components/FinalLeaderboard.svelte';
+	import RoundResults from '#lib/components/RoundResults.svelte';
+	import WordCard from '#lib/components/WordCard.svelte';
 	import LanguagePicker from '#lib/components/LanguagePicker.svelte';
 	import MiniBoard from '#lib/components/MiniBoard.svelte';
 	import {
@@ -20,6 +23,7 @@
 	import { profile, saveProfile } from '#lib/profile.svelte.ts';
 	import { shake as shakeEl } from '#lib/shake.ts';
 	import { getSocket, request } from '#lib/socket.ts';
+	import { formatTime } from '#lib/time.ts';
 	import type {
 		Ack,
 		ErrorCode,
@@ -43,7 +47,23 @@
 	let copyFailed: boolean = $state(false);
 	let nameError: MessageKey | null = $state<MessageKey | null>(null);
 	let nameInput: HTMLInputElement | undefined = $state<HTMLInputElement | undefined>();
+	// The big leaderboard opens on request once all rounds are played.
+	let showFinal: boolean = $state(false);
 	let hostError: ErrorCode | null = $state<ErrorCode | null>(null);
+
+	// Stopwatch: the server sends how long the round has run; the browser counts on from there.
+	let receivedAt: number = $state(0);
+	let now: number = $state(0);
+	$effect((): (() => void) => {
+		if (room?.phase !== 'playing') return (): void => {};
+		const id: ReturnType<typeof setInterval> = setInterval((): void => {
+			now = performance.now();
+		}, 250);
+		return (): void => clearInterval(id);
+	});
+	const clockMs: number = $derived(
+		room ? room.elapsedMs + (room.phase === 'playing' ? Math.max(0, now - receivedAt) : 0) : 0
+	);
 
 	const me: PublicPlayer | undefined = $derived(
 		room?.players.find((p: PublicPlayer): boolean => p.id === room?.you)
@@ -52,11 +72,9 @@
 	const others: PublicPlayer[] = $derived(
 		room?.players.filter((p: PublicPlayer): boolean => p.id !== room?.you) ?? []
 	);
-	const standings: PublicPlayer[] = $derived(
-		[...(room?.players ?? [])].sort(
-			(a: PublicPlayer, b: PublicPlayer): number =>
-				b.score - a.score || a.name.localeCompare(b.name)
-		)
+	/** Your own time: frozen once you finish, otherwise the running clock. */
+	const myTimeMs: number | null = $derived(
+		me?.roundTimeMs ?? (room?.phase === 'playing' && me?.status === 'playing' ? clockMs : null)
 	);
 	const canType: boolean = $derived(room?.phase === 'playing' && me?.status === 'playing');
 	const letterPattern: RegExp = $derived(
@@ -78,6 +96,9 @@
 		const socket: Socket = getSocket();
 		const onState = (s: RoomState): void => {
 			if (s.round !== room?.round || s.phase !== room?.phase) current = '';
+			if (s.phase !== 'finished') showFinal = false;
+			receivedAt = performance.now();
+			now = receivedAt;
 			room = s;
 		};
 		// Re-joins automatically after a dropped connection, e.g. a phone going to sleep.
@@ -173,9 +194,9 @@
 		goto(resolve('/'));
 	}
 
-	const statusText = (s: PlayerStatus, n: number, max: number): string =>
+	const statusText = (s: PlayerStatus, n: number, max: number, time: number | null): string =>
 		s === 'solved'
-			? t('solvedIn', { n })
+			? t('solvedIn', { n, time: formatTime(time ?? 0) })
 			: s === 'failed'
 				? t('outOfGuesses')
 				: n
@@ -298,9 +319,22 @@
 				{:else}
 					<p class="muted">{t('waitStart')}</p>
 				{/if}
+				<p class="hint">{t('scoringHint')}</p>
 				{#if hostError}<p class="error" role="alert">{errorText(hostError)}</p>{/if}
 			</div>
 		</section>
+	{:else if room.phase === 'finished' && showFinal}
+		<FinalLeaderboard
+			{room}
+			{isHost}
+			onplayagain={(): void => void send('game:start')}
+			onsettings={(): void => void send('game:lobby')}
+			onhome={leaveRoom}
+			onback={(): void => {
+				showFinal = false;
+			}}
+		/>
+		{#if hostError}<p class="error center" role="alert">{errorText(hostError)}</p>{/if}
 	{:else}
 		<section class="game">
 			<div class="play">
@@ -308,6 +342,11 @@
 					{t('roundOf', { round: room.round, total: room.settings.rounds })} · {LANGUAGE_NAMES[
 						room.settings.language
 					]}
+					{#if myTimeMs !== null}
+						<span class="timer" role="timer" aria-label="{t('time')} {formatTime(myTimeMs)}">
+							{formatTime(myTimeMs)}
+						</span>
+					{/if}
 				</p>
 				<div class="board-wrap">
 					<Board
@@ -320,46 +359,44 @@
 				</div>
 
 				{#if room.phase === 'playing'}
-					{#if me?.status === 'solved'}
-						<p class="center done">{t('solvedWait')}</p>
-					{:else if me?.status === 'failed'}
-						<p class="center done">{t('failedWait')}</p>
+					{#if me?.status === 'playing'}
+						<Keyboard language={room.settings.language} guesses={room.guesses} {onkey} />
+					{:else}
+						<div class="card result">
+							<p class="center done">
+								{me?.status === 'solved' ? t('solvedWait') : t('failedWait')}
+							</p>
+							{#if room.answer}
+								{#key room.answer}<WordCard answer={room.answer} />{/key}
+							{/if}
+						</div>
 					{/if}
-					<Keyboard language={room.settings.language} guesses={room.guesses} {onkey} />
 				{:else}
 					<div class="card result">
-						<p class="label">{t('wordWas')}</p>
-						<p class="answer display">{room.answer?.toUpperCase()}</p>
+						{#if room.answer}
+							{#key room.answer}<WordCard answer={room.answer} />{/key}
+						{/if}
+						<div class="divider"></div>
 						{#if room.phase === 'finished'}
-							<h2>{t('finalStandings')}</h2>
-							<ol class="standings">
-								{#each standings as p, i (p.id)}
-									<li>
-										<span class="place display">{i + 1}</span>
-										<AvatarBadge avatar={p.avatar} size={32} />
-										<span class="name">{p.name}</span>
-										<span class="pts">{t('points', { n: p.score })}</span>
-									</li>
-								{/each}
-							</ol>
-							{#if isHost}
-								<div class="row-btns">
-									<button class="btn" onclick={(): void => void send('game:lobby')}>
-										{t('backToLobby')}
-									</button>
-									<button class="btn primary" onclick={(): void => void send('game:start')}>
-										{t('playAgain')}
-									</button>
-								</div>
-							{:else}
-								<p class="muted">{t('waitHost')}</p>
-							{/if}
-						{:else if isHost}
-							<button class="btn primary full" onclick={(): void => void send('game:next')}>
-								{t('nextRound')}
+							<button
+								class="btn primary full"
+								onclick={(): void => {
+									showFinal = true;
+									window.scrollTo({ top: 0 });
+								}}
+							>
+								{t('showLeaderboard')}
 							</button>
 						{:else}
-							<p class="muted">{t('waitNext')}</p>
+							<RoundResults players={room.players} />
+							<div class="spacer"></div>
+							{#if isHost}
+								<button class="btn primary full" onclick={(): void => void send('game:next')}>
+									{t('nextRound')}
+								</button>
+							{:else}
+								<p class="muted">{t('waitNext')}</p>
+							{/if}
 						{/if}
 						{#if hostError}<p class="error" role="alert">{errorText(hostError)}</p>{/if}
 					</div>
@@ -377,7 +414,9 @@
 						<div class="who">
 							<span class="name">{p.name}</span>
 							<span class="status">
-								{p.connected ? statusText(p.status, p.rows.length, room.maxGuesses) : t('left')}
+								{p.connected
+									? statusText(p.status, p.rows.length, room.maxGuesses, p.roundTimeMs)
+									: t('left')}
 							</span>
 							<span class="pts">{t('points', { n: p.score })}</span>
 						</div>
@@ -528,6 +567,11 @@
 		min-width: 2ch;
 		text-align: center;
 	}
+	.hint {
+		margin: 1.6rem 0 0;
+		font-size: 1.4rem;
+		color: var(--ink-2);
+	}
 	.lang {
 		margin-bottom: 2.55rem;
 	}
@@ -576,40 +620,24 @@
 		width: min(100%, 42rem);
 		margin: 0 auto;
 	}
-	.result .label {
-		margin: 0;
+	.result .done {
+		margin-bottom: 1.2rem;
 	}
-	.answer {
-		font-size: 4.25rem;
-		font-weight: 800;
-		letter-spacing: 0.12em;
-		margin: 0 0 1.7rem;
+	.divider {
+		height: 0.1rem;
+		background: var(--line);
+		margin: 2rem 0;
 	}
-	.standings {
-		list-style: none;
-		padding: 0;
-		margin: 1.7rem 0;
-		display: grid;
-		gap: 0.85rem;
-		text-align: left;
+	.spacer {
+		height: 1.6rem;
 	}
-	.standings li {
-		display: flex;
-		align-items: center;
-		gap: 1.275rem;
-	}
-	.place {
-		width: 2.55rem;
-		font-weight: 800;
-		color: var(--ink-2);
-	}
-	.standings .name {
-		flex: 1;
-	}
-	.row-btns {
-		display: grid;
-		grid-template-columns: 1fr 1fr;
-		gap: 1.275rem;
+	.timer {
+		margin-left: 0.6rem;
+		padding: 0.2rem 0.9rem;
+		border-radius: 99.9rem;
+		background: var(--surface-2);
+		color: var(--ink);
+		font-variant-numeric: tabular-nums;
 	}
 
 	.friends {
